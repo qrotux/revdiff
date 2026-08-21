@@ -1572,7 +1572,7 @@ func TestModel_CursorViewportYFromOffsetsMatchesDirectCalculation(t *testing.T) 
 			m.annot.cursorOnAnnotation = onAnnotation
 			assert.Equal(t,
 				m.cursorViewportYUsing(hunks, annotationSet),
-				m.cursorViewportYFromOffsets(offsets),
+				m.cursorViewportYFromOffsets(offsets, annotationSet),
 				"cursor=%d cursorOnAnnotation=%v", cursor, onAnnotation,
 			)
 		}

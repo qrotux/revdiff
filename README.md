@@ -10,6 +10,7 @@ Built for a specific use case: reviewing code changes, plans, and documents with
 - Full-file diff view with syntax highlighting
 - Intra-line word-diff: highlights the specific changed words within paired add/remove lines using a brighter background overlay, off by default — enable with `--word-diff` or toggle with `W`
 - Collapsed diff mode: shows final text with change markers, toggle with `v`
+- Side-by-side mode: shows the old version on the left and the current one on the right, toggle with `\`; annotations, search, hunk navigation and blame all work as usual (needs a 100-column terminal, and wrap or collapsed off)
 - Word wrap mode: wraps long lines at viewport boundary with `↪` continuation markers, toggle with `w`; optional `--wrap-indent N` for hanging-indent continuations (handy for markdown lists)
 - Page scroll overlap: `--page-overlap N` carries the bottom N lines of the screen to the top of the next one on PgUp/PgDn, so the seam between screens keeps context; the carryover is approximate on wrapped or annotated lines, which occupy several rows but are a single cursor stop
 - Horizontal scroll overflow indicators: truncated diff lines show `«` / `»` markers at the edges to signal hidden content off-screen
@@ -373,6 +374,7 @@ Positional arguments support several forms:
 | `--tab-width` | Number of spaces per tab character, env: `REVDIFF_TAB_WIDTH` | `4` |
 | `--no-colors` | Disable all colors including syntax highlighting, env: `REVDIFF_NO_COLORS` | `false` |
 | `--no-status-bar` | Hide the status bar, env: `REVDIFF_NO_STATUS_BAR` | `false` |
+| `--side-by-side` | Show the diff as two panes, old and new, env: `REVDIFF_SIDE_BY_SIDE` | `false` |
 | `--wrap` | Enable line wrapping in diff view, env: `REVDIFF_WRAP` | `false` |
 | `--wrap-indent` | Indent wrap continuation rows by N columns so they hang under the first row's content (helps when reviewing markdown lists where unindented continuation can be misread as a new bullet), env: `REVDIFF_WRAP_INDENT` | `0` |
 | `--page-overlap` | Keep N lines from the previous screen when paging the diff, env: `REVDIFF_PAGE_OVERLAP` | `0` |
@@ -799,6 +801,7 @@ Press `Space` to mark the focused file reviewed. Press `F` to toggle the sidebar
 | `v` | Toggle collapsed diff mode (shows final text with change markers) |
 | `C` | Toggle compact diff view (small context around changes, re-fetches current file) |
 | `w` | Toggle word wrap (long lines wrap with `↪` continuation markers) |
+| `\` | Toggle side-by-side view (`h`/`l` move between the two halves) |
 | `t` | Toggle tree/TOC pane visibility (gives diff full terminal width) |
 | `L` | Toggle line numbers (side-by-side old/new for diffs, single column for full-context files) |
 | `B` | Toggle blame gutter (author name + commit age per line) |
@@ -823,6 +826,7 @@ The status bar shows a fixed row of mode indicators on the right side. All slots
 | `⊂` | `C` | Compact diff mode (small context around changes) |
 | `◉` | `f` | Filter: annotated files only |
 | `↩` | `w` | Word wrap mode |
+| `⇔` | `\` | Side-by-side mode |
 | `≋` | `/` | Search active |
 | `⊟` | `t` | Tree/TOC pane hidden (diff uses full width) |
 | `#` | `L` | Line numbers visible in gutter |

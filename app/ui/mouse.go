@@ -156,6 +156,7 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	m.reload.hint = ""
 	m.output.hint = ""
 	m.compact.hint = ""
+	m.sideBySide.hint = ""
 	m.editorState.hint = ""
 
 	zone := m.hitTest(msg.X, msg.Y)
@@ -183,7 +184,7 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 		case hitTree:
 			return m.clickTree(msg.Y)
 		case hitDiff:
-			return m.clickDiff(msg.Y)
+			return m.clickDiff(msg.X, msg.Y)
 		case hitNone, hitStatus, hitHeader:
 			return m, nil
 		}
@@ -472,12 +473,19 @@ func (m *Model) pinDiffCursorTo(newOffset int) bool {
 // under the pointer. when the click lands on an injected annotation
 // sub-row, cursorOnAnnotation is set so subsequent navigation treats the
 // cursor as being on the annotation rather than the diff line above it.
-func (m Model) clickDiff(y int) (tea.Model, tea.Cmd) {
+//
+// in the side-by-side layout the pointer's column also picks the half, and that
+// choice becomes the side preference for later j/k steps.
+func (m Model) clickDiff(x, y int) (tea.Model, tea.Cmd) {
 	if m.file.name == "" {
 		return m, nil // no file loaded — nothing to focus or point at
 	}
 	row := (y - m.diffTopRow()) + m.layout.viewport.YOffset
 	idx, onAnnot := m.visualRowToDiffLine(row)
+	if m.sideBySideActive() {
+		m.sideBySide.stickySide = m.sideBySideHalfAtColumn(x)
+		idx, onAnnot = m.sideBySideLineAtRow(row, m.sideBySide.stickySide, m.buildAnnotationSet())
+	}
 	m.layout.focus = paneDiff
 	m.nav.diffCursor = idx
 	m.annot.cursorOnAnnotation = onAnnot

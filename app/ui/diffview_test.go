@@ -1565,7 +1565,54 @@ func goldenStates() []struct {
 		}},
 		{"collapsed", func(t *testing.T, m *Model) { m.modes.collapsed.enabled = true }},
 		{"no-colors", func(t *testing.T, m *Model) { m.cfg.noColors = true }},
+		{"side-by-side", func(t *testing.T, m *Model) { m.modes.sideBySide = true }},
+		{"side-by-side-line-numbers", func(t *testing.T, m *Model) {
+			// isolates the per-half gutter: one column each, old numbers left, new right
+			m.modes.sideBySide = true
+			m.modes.lineNumbers = true
+		}},
+		{"side-by-side-cursor-right-half", func(t *testing.T, m *Model) {
+			m.modes.sideBySide = true
+			m.nav.diffCursor = 4 // the add paired with the remove at 3, so the row is shared
+		}},
+		{"side-by-side-annotations-both-halves", func(t *testing.T, m *Model) {
+			// both halves of one row annotated: the two blocks stack below the shared row,
+			// left half first, and that order is what the row-offset primitives assume
+			m.modes.sideBySide = true
+			m.store.Add(annotation.Annotation{File: "store.go", Line: 15, Type: "-", Comment: "old side note"})
+			m.store.Add(annotation.Annotation{File: "store.go", Line: 15, Type: "+", Comment: "new side note"})
+		}},
+		// the pure-add pair below is the only one that isolates the key's sideBySide field.
+		// Every other side-by-side state pairs against a unified one whose row count differs
+		// from its line count, so rebase drops the cache on length alone and the field is
+		// never exercised. Here the fixture has nothing to pair, one row per line, so a
+		// sideBySide dropped from the key would serve unified blocks into a side-by-side
+		// render and this test would catch it.
+		{"pure-adds-unified", func(t *testing.T, m *Model) { applyPureAddFixture(t, m) }},
+		{"pure-adds-side-by-side", func(t *testing.T, m *Model) {
+			applyPureAddFixture(t, m)
+			m.modes.sideBySide = true
+		}},
 	}
+}
+
+// applyPureAddFixture replaces the model's diff with one holding no remove/add
+// pairs, so the side-by-side row count equals the diff-line count.
+func applyPureAddFixture(t *testing.T, m *Model) {
+	t.Helper()
+	m.file.lines = []diff.DiffLine{
+		{OldNum: 1, NewNum: 1, Content: "package store", ChangeType: diff.ChangeContext},
+		{NewNum: 2, Content: "\timport \"errors\"", ChangeType: diff.ChangeAdd},
+		{NewNum: 3, Content: "\timport \"fmt\"", ChangeType: diff.ChangeAdd},
+		{OldNum: 2, NewNum: 4, Content: "}", ChangeType: diff.ChangeContext},
+	}
+	m.file.highlighted = nil
+	m.rebuildSideBySideRows()
+	// deliberately no invalidateRenderCaches: TestModel_RenderDiffCacheMatchesColdRender
+	// hands this mutator a cache filled under the previous state, and clearing it here
+	// would erase the very staleness the test exists to detect. The shorter line count
+	// is what drops any cache carried over from the default fixture.
+	require.Len(t, m.sideBySide.rows, len(m.file.lines), "fixture must produce one row per line")
 }
 
 // renderGolden renders every state and returns one labeled document.
@@ -1640,7 +1687,7 @@ func TestModel_RenderDiffCacheMatchesColdRender(t *testing.T) {
 }
 
 func TestDiffRenderCache(t *testing.T) {
-	flags := func(cursor bool) lineRenderFlags { return lineRenderFlags{cursor: cursor} }
+	flags := func(cursor bool) blockFlags { return blockFlags{old: lineRenderFlags{cursor: cursor}} }
 	key := func(w int) globalRenderKey { return globalRenderKey{contentWidth: w} }
 
 	t.Run("serves a block rendered under identical flags", func(t *testing.T) {
@@ -1682,7 +1729,7 @@ func TestDiffRenderCache(t *testing.T) {
 	t.Run("live input row is never stored or served", func(t *testing.T) {
 		c := &diffRenderCache{}
 		c.rebase(key(80), 3)
-		live := lineRenderFlags{liveInput: true}
+		live := blockFlags{old: lineRenderFlags{liveInput: true}}
 		c.put(1, live, "typed")
 		_, ok := c.get(1, live)
 		assert.False(t, ok, "must not serve the live input row")
@@ -1757,12 +1804,12 @@ func TestModel_InvalidateRenderCaches(t *testing.T) {
 
 	m.file.lines = []diff.DiffLine{{NewNum: 1, Content: "ctx", ChangeType: diff.ChangeContext}}
 	m.renderCache.rebase(globalRenderKey{contentWidth: 120}, 1)
-	m.renderCache.put(0, lineRenderFlags{}, "cached block")
+	m.renderCache.put(0, blockFlags{}, "cached block")
 	m.renderCache.lastLen = 4096
 
 	m.invalidateRenderCaches()
 	assert.Empty(t, m.annot.rowCache)
-	_, ok := m.renderCache.get(0, lineRenderFlags{})
+	_, ok := m.renderCache.get(0, blockFlags{})
 	assert.False(t, ok, "diff render blocks must be dropped too, not just annotation rows")
 	assert.Zero(t, m.renderCache.lastLen, "size estimate belongs to content that is gone")
 
@@ -1786,7 +1833,7 @@ func TestModel_HandleFileLoaded_InvalidatesRenderCaches(t *testing.T) {
 	m.annotationVisualRows("\U0001f4ac ", "two")
 	require.Len(t, m.annot.rowCache, 2)
 	m.renderCache.rebase(globalRenderKey{contentWidth: 120}, 1)
-	m.renderCache.put(0, lineRenderFlags{}, "block from a.go")
+	m.renderCache.put(0, blockFlags{}, "block from a.go")
 
 	lines := []diff.DiffLine{{NewNum: 1, Content: "package main", ChangeType: diff.ChangeContext}}
 	result, _ := m.Update(fileLoadedMsg{file: "b.go", lines: lines})
@@ -1795,7 +1842,7 @@ func TestModel_HandleFileLoaded_InvalidatesRenderCaches(t *testing.T) {
 	assert.Empty(t, model.annot.rowCache, "annotation rows must be cleared after file load")
 	// handleFileLoaded re-renders after invalidating, so the cache is legitimately warm
 	// again for b.go; what must not survive is a block belonging to a.go
-	block, _ := model.renderCache.get(0, lineRenderFlags{})
+	block, _ := model.renderCache.get(0, blockFlags{})
 	assert.NotEqual(t, "block from a.go", block, "a block from the previous file must not survive the switch")
 }
 
@@ -1824,7 +1871,7 @@ func TestModel_ApplyTheme_InvalidatesRenderCaches(t *testing.T) {
 	m.annotationVisualRows("\U0001f4ac ", "two")
 	require.Len(t, m.annot.rowCache, 2)
 	m.renderCache.rebase(globalRenderKey{contentWidth: 120}, 1)
-	m.renderCache.put(0, lineRenderFlags{}, "block under the old theme")
+	m.renderCache.put(0, blockFlags{}, "block under the old theme")
 
 	m.applyTheme(ThemeSpec{
 		Colors: style.Colors{
@@ -1841,6 +1888,6 @@ func TestModel_ApplyTheme_InvalidatesRenderCaches(t *testing.T) {
 	})
 
 	assert.Empty(t, m.annot.rowCache, "annotation rows must be cleared after applyTheme")
-	_, ok := m.renderCache.get(0, lineRenderFlags{})
+	_, ok := m.renderCache.get(0, blockFlags{})
 	assert.False(t, ok, "diff blocks bake in resolver colors and must not survive a theme change")
 }

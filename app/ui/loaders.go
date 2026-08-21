@@ -476,6 +476,7 @@ func (m Model) handleFilesLoaded(msg filesLoadedMsg) (tea.Model, tea.Cmd) {
 		m.file.oldName = ""
 		m.file.lines = nil
 		m.file.highlighted = nil
+		m.rebuildSideBySideRows()
 		m.layout.viewport.SetContent("")
 		return m, statsCmd
 	}
@@ -538,6 +539,7 @@ func (m Model) handleFileLoaded(msg fileLoadedMsg) (tea.Model, tea.Cmd) {
 	fingerprint := diff.FileFingerprint(entry, m.file.lines)
 	m.reviewed.cache[msg.file] = fingerprint
 	m.tree.ReconcileReviewedPath(msg.file, fingerprint)
+	m.rebuildSideBySideRows()
 	m.invalidateRenderCaches()
 	m.clearSearch()
 	m.computeFileStats()

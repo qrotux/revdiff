@@ -139,6 +139,12 @@ across files by concern to keep files under ~500 lines:
 - **`diffnav.go`** — cursor movement, hunk navigation, viewport sync, horizontal scroll
 - **`scrollbar.go`** — vertical scrollbar thumb post-processing on rendered diff/tree/TOC panes
   (replaces right-border `│` with `┃` on rows mapped to the visible viewport portion)
+- **`sidebyside.go`** — side-by-side layout: row model over the unified diff (positional remove/add
+  pairing), row-aware primitives, two-half renderer, and the toggle with its gates
+- **`sidebysidenav.go`** — side-by-side cursor movement: `j`/`k` walk visual rows, `h`/`l` pick the half
+- **`visualrows.go`** — visual-row primitives: `lineRowStart`, `rowSpan`, `hunkLineHeight`,
+  `visualRowToDiffLine`. Every mapping between diff-line indices and viewport rows goes through
+  here so the side-by-side branch lives in one place
 - **`collapsed.go`** — collapsed diff mode: hide removes, show modified markers
 - **`annotate.go`** — annotation input lifecycle (start, save, cancel, delete) and the visual-row
   chokepoint: `annotationVisualRows` is the single source of truth for "how many rows + what content

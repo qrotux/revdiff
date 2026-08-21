@@ -365,6 +365,11 @@ func (m *Model) toggleCollapsedMode() {
 		return
 	}
 	m.modes.collapsed.enabled = !m.modes.collapsed.enabled
+	if m.modes.collapsed.enabled {
+		// collapsed hides the removed lines the left half is built from; drop the
+		// split rather than leave a flag that resurrects it later
+		m.dropSideBySide("collapsed view")
+	}
 	m.modes.collapsed.expandedHunks = make(map[int]bool)
 	m.annot.cursorOnAnnotation = false // visible lines change, reset annotation cursor state
 	m.adjustCursorIfHidden()

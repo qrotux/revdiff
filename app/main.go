@@ -213,6 +213,7 @@ func run(opts options) (int, error) {
 		NoConfirmReload:      opts.NoConfirmReload,
 		NoTree:               opts.NoTree,
 		Wrap:                 opts.Wrap,
+		SideBySide:           opts.SideBySide,
 		WrapIndent:           opts.WrapIndent,
 		PageOverlap:          opts.PageOverlap,
 		Collapsed:            opts.Collapsed,

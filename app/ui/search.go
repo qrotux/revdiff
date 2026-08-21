@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+	"sort"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -46,6 +48,7 @@ func (m *Model) submitSearch() {
 			m.search.matches = append(m.search.matches, i)
 		}
 	}
+	m.resortSearchMatches()
 
 	m.search.active = false
 
@@ -163,11 +166,14 @@ func (m *Model) realignSearchCursor() {
 
 // findFirstVisibleMatch returns the searchMatches index of the first visible match
 // at or after startIdx, with wrap-around. returns -1 if no visible match exists.
+// "at or after" is measured in traversal order (searchOrderKey), which in the
+// side-by-side layout is visual-row order rather than diff-line order.
 func (m *Model) findFirstVisibleMatch(startIdx int) int {
 	hunks := m.findHunks()
+	from := m.searchOrderKey(startIdx)
 	// scan forward from startIdx
 	for i, idx := range m.search.matches {
-		if idx >= startIdx && !m.isCollapsedHidden(idx, hunks) {
+		if m.searchOrderKey(idx) >= from && !m.isCollapsedHidden(idx, hunks) {
 			return i
 		}
 	}
@@ -178,6 +184,40 @@ func (m *Model) findFirstVisibleMatch(startIdx int) int {
 		}
 	}
 	return -1
+}
+
+// searchOrderKey is the total order n/N traverse matches in. Unified: the
+// diff-line index itself. Side-by-side: the visual position, so n never jumps
+// the viewport backwards mid-run (the same defect row-walking j/k avoids).
+func (m Model) searchOrderKey(idx int) int {
+	if m.sideBySideActive() {
+		key := m.sideBySideRowOf(idx) * 2
+		if m.sideBySideHalfOf(idx) == sideBySideNew {
+			key++
+		}
+		return key
+	}
+	return idx
+}
+
+// resortSearchMatches puts the match list in traversal order and keeps the
+// selected match selected. Called from submitSearch and from every layout flip —
+// the order is a property of the layout, and a stale one turns n into a
+// backwards jump.
+func (m *Model) resortSearchMatches() {
+	if len(m.search.matches) == 0 {
+		return
+	}
+	selected := -1
+	if m.search.cursor >= 0 && m.search.cursor < len(m.search.matches) {
+		selected = m.search.matches[m.search.cursor]
+	}
+	sort.Slice(m.search.matches, func(i, j int) bool {
+		return m.searchOrderKey(m.search.matches[i]) < m.searchOrderKey(m.search.matches[j])
+	})
+	if selected >= 0 {
+		m.search.cursor = slices.Index(m.search.matches, selected)
+	}
 }
 
 // clearSearch resets per-query search state (term, matches, cursor, matchSet).

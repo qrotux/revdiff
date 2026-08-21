@@ -140,6 +140,8 @@ When you are launching revdiff for the user (e.g., right after a refactor or ana
 
 Pass `--start-at-change` only when the user explicitly asks for that cursor preference; never infer it automatically.
 
+Same for `--side-by-side`: it is a reading preference, not a property of the change, so pass it only when the user asks for a split or two-pane view. It needs a 100-column terminal and is refused alongside `--wrap` and `--collapsed`, so passing it speculatively can produce a review that opens with an error hint instead of the layout you meant.
+
 Run the launcher script:
 
 ```bash

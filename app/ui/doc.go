@@ -14,6 +14,11 @@
 //     syntax-highlight integration, search-match highlighting, annotation rendering within diff
 //   - diffnav.go — navigation dispatchers for diff/tree/TOC panes, cursor movement,
 //     hunk navigation (including cross-file), viewport synchronization, horizontal scroll
+//   - sidebyside.go — side-by-side layout: the row model over the unified diff, the
+//     row-aware primitives, and the two-half renderer
+//   - sidebysidenav.go — side-by-side cursor movement: j/k walk rows, h/l pick the half
+//   - visualrows.go — visual-row primitives: where a diff line starts on screen,
+//     how tall it is, and which line owns a given row
 //   - collapsed.go — collapsed diff mode: hides removed lines, shows modified markers,
 //     per-hunk expansion, delete-only placeholders
 //   - annotate.go — annotation input lifecycle: start, save, cancel, delete (line and file level),

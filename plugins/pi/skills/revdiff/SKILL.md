@@ -77,6 +77,7 @@ When annotations arrive from `/revdiff` or `revdiff_review`:
 /revdiff --untracked
 /revdiff --all-files --include src
 /revdiff --all-files --exclude vendor
+/revdiff --side-by-side
 /revdiff --only README.md
 /revdiff --no-tree
 /revdiff --page-overlap=2

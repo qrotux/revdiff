@@ -357,6 +357,7 @@ type modeState struct {
 	showUntracked  bool           // true when untracked files are shown in tree
 	compact        bool           // true when diffs are fetched with small context around changes
 	compactContext int            // number of context lines around changes when compact is enabled
+	sideBySide     bool           // true when the diff renders as two panes, old on the left and new on the right
 	pageOverlap    int            // rows carried over from the previous screen on page up/down; 0 disables
 	vimMotion      bool           // true when the --vim-motion preset is active (gates the vim-motion interceptor in handleKey)
 }
@@ -589,6 +590,7 @@ type Model struct {
 	reviewed    reviewedState     // semantic fingerprints for mark_reviewed
 	reload      reloadState       // pending-confirmation state and applicability for R reload
 	compact     compactState      // applicability + transient hint for compact diff mode
+	sideBySide  sideBySideState   // row table, cursor side preference and transient hint for side-by-side mode
 	editorState editorState       // transient hint state for source-file editor launches
 	output      outputState       // transient hint state for the O in-session output flush
 	keys        keyState          // chord-pending state and transient hint for leader-chord keybindings
@@ -744,6 +746,7 @@ type ModelConfig struct {
 	NoConfirmDiscard bool     // skip confirmation prompt when discarding annotations
 	NoConfirmReload  bool     // skip confirmation prompt when dropping annotations on reload
 	Wrap             bool     // enable line wrapping
+	SideBySide       bool     // show the diff as two panes, old and new
 	WrapIndent       int      // extra indent (cols) for wrap continuation rows; 0 disables
 	PageOverlap      int      // rows carried over from the previous screen on page up/down; 0 disables
 	Collapsed        bool     // start in collapsed diff mode
@@ -919,6 +922,7 @@ func NewModel(cfg ModelConfig) (Model, error) {
 		},
 		modes: modeState{
 			wrap:           cfg.Wrap,
+			sideBySide:     cfg.SideBySide,
 			lineNumbers:    cfg.LineNumbers,
 			collapsed:      collapsedState{enabled: cfg.Collapsed},
 			wordDiff:       cfg.WordDiff,
@@ -1029,6 +1033,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	m.reload.hint = ""
 	m.output.hint = ""
 	m.compact.hint = ""
+	m.sideBySide.hint = ""
 	m.editorState.hint = ""
 	m.keys.hint = ""
 	m.vim.hint = ""
@@ -1119,7 +1124,8 @@ func (m Model) dispatchAction(action keymap.Action) (tea.Model, tea.Cmd) {
 	case keymap.ActionMarkReviewed:
 		return m.handleMarkReviewed()
 	case keymap.ActionToggleCollapsed, keymap.ActionToggleCompact, keymap.ActionToggleWrap, keymap.ActionToggleTree,
-		keymap.ActionToggleLineNums, keymap.ActionToggleBlame, keymap.ActionToggleWordDiff, keymap.ActionToggleUntracked:
+		keymap.ActionToggleLineNums, keymap.ActionToggleBlame, keymap.ActionToggleWordDiff, keymap.ActionToggleUntracked,
+		keymap.ActionToggleSideBySide:
 		return m.handleViewToggle(action)
 	case keymap.ActionNextHunk, keymap.ActionPrevHunk:
 		return m.handleHunkNav(action == keymap.ActionNextHunk)
@@ -1445,6 +1451,8 @@ func (m Model) handleViewToggle(action keymap.Action) (tea.Model, tea.Cmd) {
 		m.toggleCollapsedMode()
 	case keymap.ActionToggleWrap:
 		m.toggleWrapMode()
+	case keymap.ActionToggleSideBySide:
+		m.toggleSideBySide()
 	case keymap.ActionToggleTree:
 		m.toggleTreePane()
 	case keymap.ActionToggleLineNums:
@@ -1475,6 +1483,9 @@ func (m *Model) toggleWrapMode() {
 	m.modes.wrap = !m.modes.wrap
 	if m.modes.wrap {
 		m.layout.scrollX = 0
+		// drop explicitly rather than let sideBySideActive() mask it, or turning
+		// wrap back off would silently resurrect the split
+		m.dropSideBySide("wrap")
 	}
 	m.syncViewportToCursor()
 }
@@ -1494,6 +1505,20 @@ func (m Model) handleResize(msg tea.WindowSizeMsg) (tea.Model, tea.Cmd) {
 		diffWidth = m.layout.width - m.layout.treeWidth - 4 // borders
 	}
 	diffHeight := m.paneHeight() - 1 // pane height minus diff header
+
+	if !m.ready && m.modes.sideBySide {
+		// --side-by-side is validated on the first resize, not at flag parse: the
+		// width is unknown earlier, and dropping with a hint beats a parse error
+		// for a display preference
+		switch {
+		case m.modes.wrap:
+			m.dropSideBySide("wrap")
+		case m.modes.collapsed.enabled:
+			m.dropSideBySide("collapsed view")
+		case msg.Width < sideBySideMinPaneWidth:
+			m.dropSideBySide(fmt.Sprintf("needs a %d-column terminal", sideBySideMinPaneWidth))
+		}
+	}
 
 	if !m.ready {
 		m.layout.viewport = viewport.New(diffWidth, diffHeight)

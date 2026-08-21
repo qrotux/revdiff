@@ -155,7 +155,13 @@ func (m Model) gutterBlanks() (numBlank, blameBlank string) {
 // prevent long lines from overflowing the right padding. when cutWidth ≤ 0 (pathologically narrow
 // terminal with wide gutters), returns the content unchanged.
 func (m Model) applyHorizontalScroll(content string, indicatorBg style.Color) string {
-	cutWidth := m.diffContentWidth() - m.gutterExtra()
+	return m.applyHorizontalScrollTo(content, indicatorBg, m.diffContentWidth()-m.gutterExtra())
+}
+
+// applyHorizontalScrollTo is applyHorizontalScroll against an explicit content
+// width. Side-by-side rendering needs it: each half is cut to its own column
+// budget, so the width cannot be derived from the pane alone.
+func (m Model) applyHorizontalScrollTo(content string, indicatorBg style.Color, cutWidth int) string {
 	if cutWidth <= 0 {
 		return content
 	}
@@ -280,6 +286,9 @@ func (m Model) renderDiff() string {
 	if m.modes.collapsed.enabled {
 		return m.renderCollapsedDiff()
 	}
+	if m.sideBySideActive() {
+		return m.renderSideBySide()
+	}
 
 	m.search.matchSet = m.buildSearchMatchSet()
 
@@ -295,7 +304,7 @@ func (m Model) renderDiff() string {
 		b.Grow(n)
 	}
 	for i, dl := range m.file.lines {
-		flags := m.lineRenderFlags(i, annotationMap)
+		flags := blockFlags{old: m.lineRenderFlags(i, annotationMap)}
 		if block, ok := m.renderCache.get(i, flags); ok {
 			b.WriteString(block)
 			continue
@@ -331,7 +340,7 @@ func (m Model) renderDiff() string {
 func (m Model) globalRenderKey() globalRenderKey {
 	k := globalRenderKey{
 		contentWidth: m.diffContentWidth(), scrollX: m.layout.scrollX,
-		wrap: m.modes.wrap, lineNumbers: m.modes.lineNumbers,
+		wrap: m.modes.wrap, lineNumbers: m.modes.lineNumbers, sideBySide: m.sideBySideActive(),
 		showBlame: m.modes.showBlame, wordDiff: m.modes.wordDiff,
 		noColors: m.cfg.noColors, tabSpaces: m.cfg.tabSpaces, searchTerm: m.search.term,
 		annotPrefix: m.cfg.annotPrefix, annotFilePrefix: m.cfg.annotFilePrefix,
@@ -719,13 +728,18 @@ func (m Model) styleDiffContent(changeType diff.ChangeType, prefix, content stri
 // using raw ANSI sequences. this ensures add/remove/modify backgrounds fill the entire line.
 // subtracts line number gutter width when line numbers are enabled.
 func (m Model) extendLineBg(styled string, bg style.Color) string {
-	if bg == "" {
-		return styled
-	}
 	// target = content area minus cursor bar (1) minus gutters (if on)
 	// diffContentWidth() already excludes cursor bar; subtract gutters if enabled
 	// diffContentWidth() already includes right padding, just subtract gutters
-	targetWidth := m.diffContentWidth() - m.gutterExtra()
+	return m.extendLineBgTo(styled, bg, m.diffContentWidth()-m.gutterExtra())
+}
+
+// extendLineBgTo is extendLineBg against an explicit target width, for rows that
+// do not span the whole pane — a side-by-side half fills its own column budget.
+func (m Model) extendLineBgTo(styled string, bg style.Color, targetWidth int) string {
+	if bg == "" {
+		return styled
+	}
 	currentWidth := lipgloss.Width(styled)
 	if pad := targetWidth - currentWidth; pad > 0 {
 		return styled + string(bg) + strings.Repeat(" ", pad) + "\033[49m"
@@ -857,10 +871,13 @@ type globalRenderKey struct {
 	// layout.viewport.Width is likewise absent: nothing in the render path reads it at all.
 	wrap        bool
 	lineNumbers bool
-	showBlame   bool
-	wordDiff    bool
-	noColors    bool
-	annotating  bool
+	// sideBySide changes what a cache entry holds — one diff line vs one row —
+	// so the two layouts must never share a generation.
+	sideBySide bool
+	showBlame  bool
+	wordDiff   bool
+	noColors   bool
+	annotating bool
 	// searchTerm, not just the per-line match bool: highlightSearchMatches locates the
 	// highlighted byte range from the term, so two different terms matching the same set
 	// of lines still paint differently.
@@ -889,6 +906,25 @@ type lineRenderFlags struct {
 	comment     string
 }
 
+// blockFlags is the per-block state a cached render was produced under: one diff
+// line in the unified layout, one row — two diff lines — in the side-by-side
+// layout. Unified renders fill only old and leave new zero, same as a filler half.
+type blockFlags struct {
+	old lineRenderFlags
+	new lineRenderFlags
+	// cursorSide records which half draws the cursor bar on a row whose halves are
+	// the same diff line (context or divider), where neither lineRenderFlags can
+	// tell them apart. Set only on that row, so moving the side preference dirties
+	// one block instead of the whole file.
+	cursorSide sideBySideHalf
+}
+
+// uncacheable reports whether either half carries the live annotation input,
+// whose textinput state is not reducible to a comparable key.
+func (f blockFlags) uncacheable() bool {
+	return f.old.liveInput || f.new.liveInput
+}
+
 // diffRenderCache memoizes each diff line's rendered block (the line plus any
 // annotation rows below it). renderDiff has a value receiver, so the cache is
 // held behind a pointer: every Model copy shares one instance, which is what
@@ -901,7 +937,7 @@ type lineRenderFlags struct {
 type diffRenderCache struct {
 	key     globalRenderKey
 	blocks  []string
-	flags   []lineRenderFlags
+	flags   []blockFlags
 	filled  []bool
 	lastLen int // byte length of the previous assembled render, used to pre-size the builder
 }
@@ -914,14 +950,14 @@ func (c *diffRenderCache) rebase(key globalRenderKey, lines int) {
 	}
 	c.key = key
 	c.blocks = make([]string, lines)
-	c.flags = make([]lineRenderFlags, lines)
+	c.flags = make([]blockFlags, lines)
 	c.filled = make([]bool, lines)
 }
 
 // get returns the cached block for a line when it was rendered under the same
 // per-line state. The live annotation input row is never served from cache.
-func (c *diffRenderCache) get(idx int, flags lineRenderFlags) (string, bool) {
-	if flags.liveInput || idx < 0 || idx >= len(c.blocks) || !c.filled[idx] {
+func (c *diffRenderCache) get(idx int, flags blockFlags) (string, bool) {
+	if flags.uncacheable() || idx < 0 || idx >= len(c.blocks) || !c.filled[idx] {
 		return "", false
 	}
 	if c.flags[idx] != flags {
@@ -931,8 +967,8 @@ func (c *diffRenderCache) get(idx int, flags lineRenderFlags) (string, bool) {
 }
 
 // put stores a rendered block. The live annotation input row is never stored.
-func (c *diffRenderCache) put(idx int, flags lineRenderFlags, block string) {
-	if flags.liveInput || idx < 0 || idx >= len(c.blocks) {
+func (c *diffRenderCache) put(idx int, flags blockFlags, block string) {
+	if flags.uncacheable() || idx < 0 || idx >= len(c.blocks) {
 		return
 	}
 	c.blocks[idx] = block

@@ -31,6 +31,10 @@ func (m *Model) moveDiffCursorDown() {
 // Callers that move the cursor repeatedly (e.g. repeatDiffAction for N j/k) call
 // findHunks once and pass the result in to avoid O(N × len(diff)) rescans.
 func (m *Model) moveDiffCursorDownWithHunks(hunks []int) {
+	if m.sideBySideActive() {
+		m.moveSideBySideCursorDown()
+		return
+	}
 	// if currently on annotation sub-line, move to the next diff line. the flag clears only once a
 	// next line is found: with no line left the cursor has nowhere to go, so staying on the
 	// annotation is what "no movement" means. clearing it unconditionally would walk the cursor
@@ -82,6 +86,10 @@ func (m *Model) moveDiffCursorUp() {
 // moveDiffCursorUpWithHunks is the hunks-precomputed variant of moveDiffCursorUp.
 // See moveDiffCursorDownWithHunks for the rationale.
 func (m *Model) moveDiffCursorUpWithHunks(hunks []int) {
+	if m.sideBySideActive() {
+		m.moveSideBySideCursorUp()
+		return
+	}
 	// if currently on annotation sub-line, move up to the diff line itself. the sub-row renders below
 	// its diff line (rowOnAnnotationSubLine), so clearing the flag IS the upward move - unlike the
 	// downward walk, where clearing without advancing diffCursor is no movement at all and spins
@@ -159,8 +167,9 @@ func (m *Model) moveDiffCursorHalfPageUp() {
 // viewport further than a page, past rows it never rendered.
 func (m *Model) moveDiffCursorDownBy(rows int) {
 	hunks := m.findHunks()
-	offsets := m.cursorVisualOffsets(hunks, m.buildAnnotationSet())
-	startY := m.cursorViewportYFromOffsets(offsets)
+	annotationSet := m.buildAnnotationSet()
+	offsets := m.cursorVisualOffsets(hunks, annotationSet)
+	startY := m.cursorViewportYFromOffsets(offsets, annotationSet)
 	walked := 0
 	for {
 		prevCursor := m.nav.diffCursor
@@ -169,7 +178,7 @@ func (m *Model) moveDiffCursorDownBy(rows int) {
 		if m.nav.diffCursor == prevCursor && m.annot.cursorOnAnnotation == prevAnnot {
 			break // no more movement possible (end of content)
 		}
-		delta := m.cursorViewportYFromOffsets(offsets) - startY
+		delta := m.cursorViewportYFromOffsets(offsets, annotationSet) - startY
 		// walking down, the delta grows by the height of the line being LEFT, not the one
 		// arrived at: offsets[i] is that line's top row, so its own wrap and annotation rows
 		// are only counted once the cursor steps past them
@@ -183,7 +192,7 @@ func (m *Model) moveDiffCursorDownBy(rows int) {
 			break
 		}
 	}
-	actualDelta := m.cursorViewportYFromOffsets(offsets) - startY
+	actualDelta := m.cursorViewportYFromOffsets(offsets, annotationSet) - startY
 	maxOffset := max(0, m.layout.viewport.TotalLineCount()-m.layout.viewport.Height)
 	m.layout.viewport.SetYOffset(min(m.layout.viewport.YOffset+actualDelta, maxOffset))
 	m.layout.viewport.SetContent(m.renderDiff())
@@ -199,8 +208,9 @@ func (m *Model) moveDiffCursorDownBy(rows int) {
 // downward walk: scrolling by a tall line's whole height skips rows that were never rendered.
 func (m *Model) moveDiffCursorUpBy(rows int) {
 	hunks := m.findHunks()
-	offsets := m.cursorVisualOffsets(hunks, m.buildAnnotationSet())
-	startY := m.cursorViewportYFromOffsets(offsets)
+	annotationSet := m.buildAnnotationSet()
+	offsets := m.cursorVisualOffsets(hunks, annotationSet)
+	startY := m.cursorViewportYFromOffsets(offsets, annotationSet)
 	walked := 0
 	for {
 		prevCursor := m.nav.diffCursor
@@ -209,7 +219,7 @@ func (m *Model) moveDiffCursorUpBy(rows int) {
 		if m.nav.diffCursor == prevCursor && m.annot.cursorOnAnnotation == prevAnnot {
 			break // no more movement possible (start of content)
 		}
-		delta := startY - m.cursorViewportYFromOffsets(offsets)
+		delta := startY - m.cursorViewportYFromOffsets(offsets, annotationSet)
 		// walking up, the delta grows by the height of the line ARRIVED at, including the
 		// annotation block that renders below it - the mirror of the downward walk
 		if delta > rows && m.worthRollingBack(walked, rows) {
@@ -222,7 +232,7 @@ func (m *Model) moveDiffCursorUpBy(rows int) {
 			break
 		}
 	}
-	actualDelta := startY - m.cursorViewportYFromOffsets(offsets)
+	actualDelta := startY - m.cursorViewportYFromOffsets(offsets, annotationSet)
 	m.layout.viewport.SetYOffset(max(0, m.layout.viewport.YOffset-actualDelta))
 	m.layout.viewport.SetContent(m.renderDiff())
 }
@@ -332,11 +342,8 @@ func (m *Model) centerHunkInViewport() {
 		hunkEnd = i
 	}
 
-	// calculate visual height of the hunk
-	hunkVisualHeight := 0
-	for i := m.nav.diffCursor; i <= hunkEnd; i++ {
-		hunkVisualHeight += m.hunkLineHeight(i, hunks, annotationSet)
-	}
+	// row-span primitive, not a local sum of per-line heights (see visualrows.go)
+	hunkVisualHeight := m.rowSpan(m.nav.diffCursor, hunkEnd+1, hunks, annotationSet)
 
 	var offset int
 	if hunkVisualHeight >= m.layout.viewport.Height {
@@ -682,7 +689,15 @@ func (m Model) handleDiffAction(action keymap.Action) (tea.Model, tea.Cmd) {
 
 	switch action {
 	case keymap.ActionFocusTree:
+		// in the side-by-side layout h first walks left within the row and only
+		// leaves the pane once the cursor is already on the left half
+		if m.switchSideBySideSide(sideBySideOld) {
+			return m, nil
+		}
 		return m.handleSwitchToTree()
+	case keymap.ActionFocusDiff:
+		m.switchSideBySideSide(sideBySideNew)
+		return m, nil
 	case keymap.ActionScrollLeft:
 		m.handleHorizontalScroll(-1)
 		return m, nil

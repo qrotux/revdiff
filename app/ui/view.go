@@ -150,6 +150,8 @@ func (m Model) transientHint() string {
 		return m.output.hint
 	case m.compact.hint != "":
 		return m.compact.hint
+	case m.sideBySide.hint != "":
+		return m.sideBySide.hint
 	case m.editorState.hint != "":
 		return m.editorState.hint
 	case m.keys.hint != "":
@@ -395,6 +397,12 @@ func (m Model) statusModeIcons() string {
 		{"±", m.modes.wordDiff},
 		{reviewIcon, m.tree.ReviewedCount() > 0 || m.tree.UnreviewedFilterActive()},
 		{"∅", m.modes.showUntracked},
+	}
+	// listed only on terminals wide enough to run the mode: every icon costs a
+	// status-bar column whether its mode is on or not, and on a narrow terminal
+	// that column comes out of the filename
+	if m.layout.width >= sideBySideMinPaneWidth {
+		indicators = append(indicators, indicator{"⇔", m.sideBySideActive()})
 	}
 
 	mutedSeq := string(m.resolver.Color(style.ColorKeyMutedFg))
