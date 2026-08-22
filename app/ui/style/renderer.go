@@ -1,6 +1,7 @@
 package style
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/umputun/revdiff/app/diff"
@@ -123,6 +124,32 @@ func (r Renderer) FileAnnotationMark() string {
 		return " *"
 	}
 	return string(annotFg) + " *" + string(ResetFg)
+}
+
+// FileCounts returns a colored " +N/-N" suffix for file tree entries,
+// using raw ANSI sequences to avoid lipgloss full reset. AddFg colors the
+// added count, RemoveFg the removed count; the Normal foreground is restored
+// after (ResetFg fallback when Colors.Normal is empty).
+func (r Renderer) FileCounts(adds, removes int) string {
+	addFg := Color(ansiColor(r.res.colors.AddFg, 38))
+	removeFg := Color(ansiColor(r.res.colors.RemoveFg, 38))
+	if addFg == "" && removeFg == "" {
+		return fmt.Sprintf(" +%d/-%d", adds, removes)
+	}
+	normalFg := Color(ansiColor(r.res.colors.Normal, 38))
+	if normalFg == "" {
+		normalFg = ResetFg
+	}
+	var b strings.Builder
+	b.WriteString(" ")
+	b.WriteString(string(addFg))
+	fmt.Fprintf(&b, "+%d", adds)
+	b.WriteString(string(normalFg))
+	b.WriteString("/")
+	b.WriteString(string(removeFg))
+	fmt.Fprintf(&b, "-%d", removes)
+	b.WriteString(string(normalFg))
+	return b.String()
 }
 
 // fileStatusFg returns the ANSI foreground color for a file status.

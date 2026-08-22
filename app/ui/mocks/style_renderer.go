@@ -24,6 +24,9 @@ import (
 //			FileAnnotationMarkFunc: func() string {
 //				panic("mock out the FileAnnotationMark method")
 //			},
+//			FileCountsFunc: func(adds int, removes int) string {
+//				panic("mock out the FileCounts method")
+//			},
 //			FileReviewedMarkFunc: func() string {
 //				panic("mock out the FileReviewedMark method")
 //			},
@@ -49,6 +52,9 @@ type styleRendererMock struct {
 	// FileAnnotationMarkFunc mocks the FileAnnotationMark method.
 	FileAnnotationMarkFunc func() string
 
+	// FileCountsFunc mocks the FileCounts method.
+	FileCountsFunc func(adds int, removes int) string
+
 	// FileReviewedMarkFunc mocks the FileReviewedMark method.
 	FileReviewedMarkFunc func() string
 
@@ -73,6 +79,13 @@ type styleRendererMock struct {
 		// FileAnnotationMark holds details about calls to the FileAnnotationMark method.
 		FileAnnotationMark []struct {
 		}
+		// FileCounts holds details about calls to the FileCounts method.
+		FileCounts []struct {
+			// Adds is the adds argument value.
+			Adds int
+			// Removes is the removes argument value.
+			Removes int
+		}
 		// FileReviewedMark holds details about calls to the FileReviewedMark method.
 		FileReviewedMark []struct {
 		}
@@ -88,6 +101,7 @@ type styleRendererMock struct {
 	lockAnnotationInline   sync.RWMutex
 	lockDiffCursor         sync.RWMutex
 	lockFileAnnotationMark sync.RWMutex
+	lockFileCounts         sync.RWMutex
 	lockFileReviewedMark   sync.RWMutex
 	lockFileStatusMark     sync.RWMutex
 	lockStatusBarSeparator sync.RWMutex
@@ -181,6 +195,42 @@ func (mock *styleRendererMock) FileAnnotationMarkCalls() []struct {
 	mock.lockFileAnnotationMark.RLock()
 	calls = mock.calls.FileAnnotationMark
 	mock.lockFileAnnotationMark.RUnlock()
+	return calls
+}
+
+// FileCounts calls FileCountsFunc.
+func (mock *styleRendererMock) FileCounts(adds int, removes int) string {
+	if mock.FileCountsFunc == nil {
+		panic("styleRendererMock.FileCountsFunc: method is nil but styleRenderer.FileCounts was just called")
+	}
+	callInfo := struct {
+		Adds    int
+		Removes int
+	}{
+		Adds:    adds,
+		Removes: removes,
+	}
+	mock.lockFileCounts.Lock()
+	mock.calls.FileCounts = append(mock.calls.FileCounts, callInfo)
+	mock.lockFileCounts.Unlock()
+	return mock.FileCountsFunc(adds, removes)
+}
+
+// FileCountsCalls gets all the calls that were made to FileCounts.
+// Check the length with:
+//
+//	len(mockedstyleRenderer.FileCountsCalls())
+func (mock *styleRendererMock) FileCountsCalls() []struct {
+	Adds    int
+	Removes int
+} {
+	var calls []struct {
+		Adds    int
+		Removes int
+	}
+	mock.lockFileCounts.RLock()
+	calls = mock.calls.FileCounts
+	mock.lockFileCounts.RUnlock()
 	return calls
 }
 

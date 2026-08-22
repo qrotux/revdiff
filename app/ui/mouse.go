@@ -156,6 +156,7 @@ func (m Model) handleMouse(msg tea.MouseMsg) (tea.Model, tea.Cmd) {
 	m.reload.hint = ""
 	m.output.hint = ""
 	m.compact.hint = ""
+	m.review.countsHint = ""
 	m.editorState.hint = ""
 
 	zone := m.hitTest(msg.X, msg.Y)

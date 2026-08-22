@@ -79,6 +79,7 @@ type styleRenderer interface {
 	FileStatusMark(status diff.FileStatus) string
 	FileReviewedMark() string
 	FileAnnotationMark() string
+	FileCounts(adds, removes int) string
 }
 
 // sgrProcessor is what Model needs for ANSI SGR stream processing.
@@ -356,6 +357,7 @@ type modeState struct {
 	showBlame      bool           // true when blame gutter is shown
 	showUntracked  bool           // true when untracked files are shown in tree
 	compact        bool           // true when diffs are fetched with small context around changes
+	fileCounts     bool           // true when per-file +/- counts are shown in the file tree
 	compactContext int            // number of context lines around changes when compact is enabled
 	pageOverlap    int            // rows carried over from the previous screen on page up/down; 0 disables
 	vimMotion      bool           // true when the --vim-motion preset is active (gates the vim-motion interceptor in handleKey)
@@ -453,7 +455,9 @@ type reviewInfoState struct {
 	partial                bool
 	statsLoadSeq           uint64
 	err                    error
-	descriptionHighlighted string // result of precomputeDescriptionHighlight; computed once in NewModel because the description is static for the model's lifetime
+	perFile                map[string]sidepane.FileCount // per-file +/- counts from the last stats fetch; nil until loaded
+	countsHint             string                        // transient status-bar hint for the file-counts toggle
+	descriptionHighlighted string                        // result of precomputeDescriptionHighlight; computed once in NewModel because the description is static for the model's lifetime
 }
 
 // reviewedState coordinates semantic identities used by mark_reviewed. cache
@@ -1029,6 +1033,7 @@ func (m Model) handleKey(msg tea.KeyMsg) (tea.Model, tea.Cmd) {
 	m.reload.hint = ""
 	m.output.hint = ""
 	m.compact.hint = ""
+	m.review.countsHint = ""
 	m.editorState.hint = ""
 	m.keys.hint = ""
 	m.vim.hint = ""
@@ -1119,7 +1124,8 @@ func (m Model) dispatchAction(action keymap.Action) (tea.Model, tea.Cmd) {
 	case keymap.ActionMarkReviewed:
 		return m.handleMarkReviewed()
 	case keymap.ActionToggleCollapsed, keymap.ActionToggleCompact, keymap.ActionToggleWrap, keymap.ActionToggleTree,
-		keymap.ActionToggleLineNums, keymap.ActionToggleBlame, keymap.ActionToggleWordDiff, keymap.ActionToggleUntracked:
+		keymap.ActionToggleLineNums, keymap.ActionToggleBlame, keymap.ActionToggleWordDiff, keymap.ActionToggleUntracked,
+		keymap.ActionToggleFileCounts:
 		return m.handleViewToggle(action)
 	case keymap.ActionNextHunk, keymap.ActionPrevHunk:
 		return m.handleHunkNav(action == keymap.ActionNextHunk)
@@ -1415,6 +1421,21 @@ func (m *Model) toggleUntracked() tea.Cmd {
 	return m.loadFiles()
 }
 
+// toggleFileCounts switches per-file +/- counters in the file tree. Counts
+// come from the same lazy stats fetch the info overlay uses; first enable
+// triggers it, later toggles read from cache.
+func (m *Model) toggleFileCounts() tea.Cmd {
+	if m.review.cfg == nil || m.review.cfg.AllFiles {
+		m.review.countsHint = "file counts not applicable in this mode"
+		return nil
+	}
+	m.modes.fileCounts = !m.modes.fileCounts
+	if m.modes.fileCounts && !m.review.statsLoaded {
+		return m.triggerReviewStats()
+	}
+	return nil
+}
+
 // toggleCompactMode switches between compact (small-context) and full-file
 // diff mode and re-fetches the currently displayed file so the new context
 // size takes effect. Other files re-fetch naturally on next navigation. When
@@ -1456,6 +1477,9 @@ func (m Model) handleViewToggle(action keymap.Action) (tea.Model, tea.Cmd) {
 		m.toggleWordDiff()
 	case keymap.ActionToggleUntracked:
 		cmd := m.toggleUntracked()
+		return m, cmd
+	case keymap.ActionToggleFileCounts:
+		cmd := m.toggleFileCounts()
 		return m, cmd
 	case keymap.ActionToggleCompact:
 		cmd := m.toggleCompactMode()

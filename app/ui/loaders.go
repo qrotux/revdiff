@@ -409,6 +409,7 @@ func (m *Model) triggerReload() tea.Cmd {
 	m.review.partial = false
 	m.review.statsLoaded = false
 	m.review.statsRequested = false
+	m.review.perFile = nil
 	m.review.statsLoadSeq++ // invalidate any in-flight stats fetch
 	m.reviewed.loadSeq++
 	m.reviewed.cache = make(map[string]string)

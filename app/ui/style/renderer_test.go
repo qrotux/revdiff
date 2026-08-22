@@ -112,6 +112,23 @@ func TestRenderer_FileStatusMark(t *testing.T) {
 	}
 }
 
+func TestRenderer_FileCounts(t *testing.T) {
+	res := NewResolver(Colors{AddFg: "#87d787", RemoveFg: "#ff8787", Normal: "#d0d0d0"})
+	rnd := NewRenderer(res)
+	got := rnd.FileCounts(12, 3)
+	assert.Contains(t, got, "+12")
+	assert.Contains(t, got, "-3")
+	assert.Contains(t, got, ansiColor("#87d787", 38), "added count uses AddFg")
+	assert.Contains(t, got, ansiColor("#ff8787", 38), "removed count uses RemoveFg")
+	assert.Contains(t, got, ansiColor("#d0d0d0", 38), "normal fg restored")
+	assert.NotContains(t, got, "\033[0m", "no full reset inside tree background")
+}
+
+func TestRenderer_FileCounts_plain(t *testing.T) {
+	rnd := NewRenderer(PlainResolver())
+	assert.Equal(t, " +5/-0", rnd.FileCounts(5, 0))
+}
+
 func TestRenderer_FileStatusMark_plain(t *testing.T) {
 	rnd := NewRenderer(PlainResolver())
 	got := rnd.FileStatusMark(diff.FileAdded)

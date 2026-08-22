@@ -1,6 +1,7 @@
 package sidepane
 
 import (
+	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -39,6 +40,7 @@ type treeEntry struct {
 // reducing the parameter count of renderFileEntry.
 type renderCtx struct {
 	annotatedFiles map[string]bool
+	counts         map[string]FileCount
 	res            Resolver
 	rnd            Renderer
 }
@@ -436,7 +438,7 @@ func (ft *FileTree) Render(r FileTreeRender) string {
 	ft.EnsureVisible(r.Height)
 	end := min(ft.offset+r.Height, len(ft.entries))
 
-	rc := renderCtx{annotatedFiles: r.Annotated, res: r.Resolver, rnd: r.Renderer}
+	rc := renderCtx{annotatedFiles: r.Annotated, counts: r.Counts, res: r.Resolver, rnd: r.Renderer}
 	var b strings.Builder
 	for idx := ft.offset; idx < end; idx++ {
 		e := ft.entries[idx]
@@ -573,13 +575,22 @@ func (ft *FileTree) renderFileEntry(e treeEntry, idx, width int, rc renderCtx) s
 		marker = rc.rnd.FileAnnotationMark()
 	}
 
+	counts := ""
+	if c, ok := rc.counts[e.path]; ok {
+		if isSelected {
+			counts = fmt.Sprintf(" +%d/-%d", c.Adds, c.Removes)
+		} else {
+			counts = rc.rnd.FileCounts(c.Adds, c.Removes)
+		}
+	}
+
 	prefix := reviewMark + statusMark
-	name := prefix + e.name + marker
+	name := prefix + e.name + counts + marker
 	maxWidth := width - 2
 
 	// truncate from the left of the filename when it exceeds pane width
 	if lipgloss.Width(name) > maxWidth && maxWidth > 4 {
-		budget := maxWidth - lipgloss.Width(prefix) - lipgloss.Width(marker) - 1 // 1 for "…"
+		budget := maxWidth - lipgloss.Width(prefix) - lipgloss.Width(counts) - lipgloss.Width(marker) - 1 // 1 for "…"
 		if budget > 0 && runewidth.StringWidth(e.name) > budget {
 			runes := []rune(e.name)
 			w := 0
@@ -592,7 +603,7 @@ func (ft *FileTree) renderFileEntry(e treeEntry, idx, width int, rc renderCtx) s
 				w += rw
 				start = i
 			}
-			name = prefix + "…" + string(runes[start:]) + marker
+			name = prefix + "…" + string(runes[start:]) + counts + marker
 		}
 	}
 

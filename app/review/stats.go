@@ -30,12 +30,21 @@ type FileDiffer interface {
 // Stats holds the aggregate add/remove counts for a review and whether one
 // or more per-file fallbacks failed. Err is set when a primary FileDiff call
 // returned an error; the caller stops aggregating in that case so the UI can
-// surface the message instead of reporting silently-zero totals.
+// surface the message instead of reporting silently-zero totals. PerFile
+// carries the same counts keyed by path; on Err it holds only the files
+// processed before the failure.
 type Stats struct {
 	Adds    int
 	Removes int
 	Partial bool
 	Err     error
+	PerFile map[string]FileCount
+}
+
+// FileCount holds add/remove line counts for a single file.
+type FileCount struct {
+	Adds    int
+	Removes int
 }
 
 // StatsRequest carries the inputs ComputeStats needs to walk a review's file
@@ -88,7 +97,7 @@ func resolveWorkDir(workDir string) string {
 // UI can render "stats unavailable" rather than reporting partial totals as
 // if they were complete.
 func ComputeStats(req StatsRequest) Stats {
-	var stats Stats
+	stats := Stats{PerFile: make(map[string]FileCount, len(req.Entries))}
 	// Resolve workDir symlinks once instead of per untracked entry; each call
 	// to EvalSymlinks walks every path component, so hoisting this out of the
 	// loop is the difference between O(N) and O(1) FS work for the workDir
@@ -106,6 +115,7 @@ func ComputeStats(req StatsRequest) Stats {
 			adds, removes := diff.CountChanges(lines)
 			stats.Adds += adds
 			stats.Removes += removes
+			stats.PerFile[e.Path] = FileCount{Adds: adds, Removes: removes}
 			continue
 		}
 		lines, err := req.Differ.FileDiff(diff.FileDiffRequest{Ref: req.Ref, Path: e.Path, OldPath: e.OldPath, Staged: req.Staged})
@@ -125,6 +135,7 @@ func ComputeStats(req StatsRequest) Stats {
 		adds, removes := diff.CountChanges(lines)
 		stats.Adds += adds
 		stats.Removes += removes
+		stats.PerFile[e.Path] = FileCount{Adds: adds, Removes: removes}
 	}
 	return stats
 }

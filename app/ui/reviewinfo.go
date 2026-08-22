@@ -11,6 +11,7 @@ import (
 	"github.com/umputun/revdiff/app/diff"
 	"github.com/umputun/revdiff/app/review"
 	"github.com/umputun/revdiff/app/ui/overlay"
+	"github.com/umputun/revdiff/app/ui/sidepane"
 )
 
 // setReviewEntries records the per-file portion of the review-info summary
@@ -38,6 +39,7 @@ func (m *Model) setReviewEntries(entries []diff.FileEntry) {
 	m.review.err = nil
 	m.review.statsLoaded = false
 	m.review.statsRequested = false
+	m.review.perFile = nil
 	m.review.statsLoadSeq++ // invalidate any in-flight stats fetch
 }
 
@@ -106,6 +108,13 @@ func (m Model) handleReviewStatsLoaded(msg reviewStatsLoadedMsg) (tea.Model, tea
 	m.review.partial = msg.Partial
 	m.review.err = msg.Err
 	m.review.statsLoaded = true
+	if len(msg.PerFile) > 0 {
+		counts := make(map[string]sidepane.FileCount, len(msg.PerFile))
+		for path, c := range msg.PerFile {
+			counts[path] = sidepane.FileCount{Adds: c.Adds, Removes: c.Removes}
+		}
+		m.review.perFile = counts
+	}
 	// the info popup may be open with a stale "loading…" footer; push a fresh
 	// spec so the user sees totals appear inline without dismiss/reopen.
 	m.refreshInfoOverlay()

@@ -106,6 +106,28 @@ func TestComputeStats_AggregatesAddsAndRemoves(t *testing.T) {
 	assert.NoError(t, got.Err)
 }
 
+func TestComputeStats_PerFileCounts(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "new.txt"), []byte("one\ntwo\n"), 0o600))
+	entries := []diff.FileEntry{
+		{Path: "a.go", Status: diff.FileModified},
+		{Path: "b.go", Status: diff.FileModified},
+		{Path: "new.txt", Status: diff.FileUntracked},
+	}
+	differ := fakeDiffer{fn: func(req diff.FileDiffRequest) ([]diff.DiffLine, error) {
+		if req.Path == "a.go" {
+			return []diff.DiffLine{{ChangeType: diff.ChangeAdd}, {ChangeType: diff.ChangeRemove}}, nil
+		}
+		return []diff.DiffLine{{ChangeType: diff.ChangeAdd}, {ChangeType: diff.ChangeAdd}, {ChangeType: diff.ChangeAdd}}, nil
+	}}
+	got := ComputeStats(StatsRequest{Differ: differ, WorkDir: root, Entries: entries})
+	assert.Equal(t, FileCount{Adds: 1, Removes: 1}, got.PerFile["a.go"])
+	assert.Equal(t, FileCount{Adds: 3, Removes: 0}, got.PerFile["b.go"])
+	assert.Equal(t, FileCount{Adds: 2, Removes: 0}, got.PerFile["new.txt"], "untracked file counted from disk")
+	assert.Len(t, got.PerFile, 3)
+	assert.Equal(t, got.Adds, got.PerFile["a.go"].Adds+got.PerFile["b.go"].Adds+got.PerFile["new.txt"].Adds)
+}
+
 func TestComputeStats_RenamePassesOldPath(t *testing.T) {
 	// a renamed+edited entry must thread OldPath into the FileDiff request so
 	// the renderer produces the minimal rename-aware diff (real +/- only),

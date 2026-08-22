@@ -14,6 +14,7 @@ import (
 	"github.com/umputun/revdiff/app/review"
 	"github.com/umputun/revdiff/app/ui/mocks"
 	"github.com/umputun/revdiff/app/ui/overlay"
+	"github.com/umputun/revdiff/app/ui/sidepane"
 	"github.com/umputun/revdiff/app/ui/style"
 )
 
@@ -53,6 +54,47 @@ func TestModel_ReviewInfoStats(t *testing.T) {
 	assert.Contains(t, spec.FooterText, "+2/-1", "footer carries aggregate +/- stats")
 	assert.Contains(t, spec.FooterText, "A1 M1", "footer carries status histogram")
 	assert.Contains(t, spec.FooterText, "2 files", "footer carries file count")
+}
+
+func TestModel_ToggleFileCounts(t *testing.T) {
+	entries := []diff.FileEntry{{Path: "a.go", Status: diff.FileModified}}
+	r := &mocks.RendererMock{
+		ChangedFilesFunc: func(string, bool) ([]diff.FileEntry, error) { return entries, nil },
+		FileDiffFunc: func(diff.FileDiffRequest) ([]diff.DiffLine, error) {
+			return []diff.DiffLine{{ChangeType: diff.ChangeAdd}, {ChangeType: diff.ChangeRemove}}, nil
+		},
+	}
+	m := testNewModel(t, r, annotation.NewStore(), noopHighlighter(), ModelConfig{ReviewInfo: &ReviewInfoConfig{}})
+	m.setReviewEntries(entries)
+
+	cmd := m.toggleFileCounts()
+	require.NotNil(t, cmd, "first enable triggers the lazy stats fetch")
+	assert.True(t, m.modes.fileCounts)
+
+	result, _ := m.Update(cmd().(reviewStatsLoadedMsg))
+	model := result.(Model)
+	assert.Equal(t, sidepane.FileCount{Adds: 1, Removes: 1}, model.review.perFile["a.go"])
+
+	// disable and re-enable: stats are cached, no re-fetch
+	assert.Nil(t, model.toggleFileCounts())
+	assert.False(t, model.modes.fileCounts)
+	assert.Nil(t, model.toggleFileCounts())
+	assert.True(t, model.modes.fileCounts)
+}
+
+func TestModel_ToggleFileCountsNotApplicable(t *testing.T) {
+	m := testModel(nil, nil)
+	m.review.cfg = nil
+	assert.Nil(t, m.toggleFileCounts())
+	assert.False(t, m.modes.fileCounts)
+	assert.Equal(t, "file counts not applicable in this mode", m.review.countsHint)
+	assert.Equal(t, m.review.countsHint, m.transientHint())
+
+	m.review.countsHint = ""
+	m.review.cfg = &ReviewInfoConfig{AllFiles: true}
+	assert.Nil(t, m.toggleFileCounts())
+	assert.False(t, m.modes.fileCounts)
+	assert.NotEmpty(t, m.review.countsHint)
 }
 
 func TestModel_ReviewInfoAllFilesSkipsLineStats(t *testing.T) {

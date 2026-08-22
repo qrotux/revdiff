@@ -49,6 +49,13 @@ type Renderer interface {
 	FileStatusMark(status diff.FileStatus) string
 	FileReviewedMark() string
 	FileAnnotationMark() string
+	FileCounts(adds, removes int) string
+}
+
+// FileCount holds add/remove line counts for a single file.
+type FileCount struct {
+	Adds    int
+	Removes int
 }
 
 // FileTreeRender holds parameters for FileTree.Render.
@@ -56,6 +63,7 @@ type FileTreeRender struct {
 	Width     int
 	Height    int
 	Annotated map[string]bool
+	Counts    map[string]FileCount // per-file +/- counts; nil hides the counters
 	Resolver  Resolver
 	Renderer  Renderer
 }

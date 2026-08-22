@@ -68,7 +68,11 @@ func (m Model) View() string {
 
 	default:
 		annotated := m.annotatedFiles()
-		treeContent := m.tree.Render(sidepane.FileTreeRender{Width: m.layout.treeWidth, Height: ph, Annotated: annotated, Resolver: m.resolver, Renderer: m.renderer})
+		var counts map[string]sidepane.FileCount
+		if m.modes.fileCounts {
+			counts = m.review.perFile
+		}
+		treeContent := m.tree.Render(sidepane.FileTreeRender{Width: m.layout.treeWidth, Height: ph, Annotated: annotated, Counts: counts, Resolver: m.resolver, Renderer: m.renderer})
 		mainView = m.renderTwoPaneLayout(treeContent, diffContent, m.tree.ScrollState(), ph, diffPaneW)
 	}
 
@@ -150,6 +154,8 @@ func (m Model) transientHint() string {
 		return m.output.hint
 	case m.compact.hint != "":
 		return m.compact.hint
+	case m.review.countsHint != "":
+		return m.review.countsHint
 	case m.editorState.hint != "":
 		return m.editorState.hint
 	case m.keys.hint != "":
