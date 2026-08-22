@@ -37,6 +37,29 @@ func TestSanitizeFilenameForDisplay(t *testing.T) {
 	}
 }
 
+func TestFormatCount(t *testing.T) {
+	tests := []struct {
+		n    int
+		want string
+	}{
+		{0, "0"},
+		{7, "7"},
+		{999, "999"},
+		{1000, "1k"},
+		{1234, "1.2k"},
+		{9940, "9.9k"},
+		{9996, "10k"},
+		{10500, "10k"},
+		{999499, "999k"},
+		{999500, "1m"},
+		{1200000, "1.2m"},
+		{12345678, "12m"},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, FormatCount(tt.n), "n=%d", tt.n)
+	}
+}
+
 func TestTruncateLeftToWidth(t *testing.T) {
 	tests := []struct {
 		name   string

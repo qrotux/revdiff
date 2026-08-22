@@ -2,6 +2,7 @@ package style
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 	"unicode/utf8"
 
@@ -32,6 +33,31 @@ func SanitizeFilenameForDisplay(s string) string {
 		}
 		return r
 	}, s)
+}
+
+// FormatCount renders a line count compactly for the file tree counters:
+// exact up to 999, then thousands ("1.2k", "12k", "999k"), then millions.
+func FormatCount(n int) string {
+	switch {
+	case n < 1000:
+		return strconv.Itoa(n)
+	case n < 999500:
+		return formatScaled(float64(n)/1e3, "k")
+	default:
+		return formatScaled(float64(n)/1e6, "m")
+	}
+}
+
+// formatScaled renders v with one decimal under 10 ("1.2"), whole numbers
+// above ("12", "999"), dropping a trailing ".0".
+func formatScaled(v float64, suffix string) string {
+	s := strconv.FormatFloat(v, 'f', 1, 64)
+	if len(s) > 3 { // "10.0" and up: the decimal no longer adds precision
+		s = strconv.FormatFloat(v, 'f', 0, 64)
+	} else {
+		s = strings.TrimSuffix(s, ".0")
+	}
+	return s + suffix
 }
 
 // TruncateLeftToWidth left-truncates s with a leading "…" so it fits in

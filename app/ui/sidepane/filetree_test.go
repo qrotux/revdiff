@@ -344,11 +344,21 @@ func TestFileTree_RenderCountsHiddenWhenTooWide(t *testing.T) {
 	rnd := style.NewRenderer(res)
 	counts := map[string]FileCount{"some_file_name.go": {Adds: 10000, Removes: 10000}}
 
-	result := ft.Render(FileTreeRender{Width: 20, Height: 100, Counts: counts, Resolver: res, Renderer: rnd})
-	assert.NotContains(t, result, "10000", "counts wider than the pane are hidden")
+	result := ft.Render(FileTreeRender{Width: 12, Height: 100, Counts: counts, Resolver: res, Renderer: rnd})
+	assert.NotContains(t, result, "10k", "counts wider than the pane are hidden")
 	for line := range strings.SplitSeq(result, "\n") {
-		assert.LessOrEqual(t, lipgloss.Width(line), 18, "no line may exceed pane width: %q", line)
+		assert.LessOrEqual(t, lipgloss.Width(line), 10, "no line may exceed pane width: %q", line)
 	}
+}
+
+func TestFileTree_RenderCountsAbbreviated(t *testing.T) {
+	ft := NewFileTree(fileEntries("big.go"))
+	res := style.NewResolver(style.Colors{})
+	rnd := style.NewRenderer(res)
+	counts := map[string]FileCount{"big.go": {Adds: 1234, Removes: 10500}}
+
+	result := ft.Render(FileTreeRender{Width: 30, Height: 100, Counts: counts, Resolver: res, Renderer: rnd})
+	assert.Contains(t, result, "+1.2k/-10k", "counts above 999 use the k form")
 }
 
 func TestFileTree_RenderEmpty(t *testing.T) {

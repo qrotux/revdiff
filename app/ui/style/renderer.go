@@ -134,7 +134,7 @@ func (r Renderer) FileCounts(adds, removes int) string {
 	addFg := Color(ansiColor(r.res.colors.AddFg, 38))
 	removeFg := Color(ansiColor(r.res.colors.RemoveFg, 38))
 	if addFg == "" && removeFg == "" {
-		return fmt.Sprintf(" +%d/-%d", adds, removes)
+		return fmt.Sprintf(" +%s/-%s", FormatCount(adds), FormatCount(removes))
 	}
 	normalFg := Color(ansiColor(r.res.colors.Normal, 38))
 	if normalFg == "" {
@@ -143,11 +143,11 @@ func (r Renderer) FileCounts(adds, removes int) string {
 	var b strings.Builder
 	b.WriteString(" ")
 	b.WriteString(string(addFg))
-	fmt.Fprintf(&b, "+%d", adds)
+	b.WriteString("+" + FormatCount(adds))
 	b.WriteString(string(normalFg))
 	b.WriteString("/")
 	b.WriteString(string(removeFg))
-	fmt.Fprintf(&b, "-%d", removes)
+	b.WriteString("-" + FormatCount(removes))
 	b.WriteString(string(normalFg))
 	return b.String()
 }
