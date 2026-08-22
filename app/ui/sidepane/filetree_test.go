@@ -313,6 +313,10 @@ func TestFileTree_RenderCounts(t *testing.T) {
 	result := ft.Render(FileTreeRender{Width: 30, Height: 100, Counts: counts, Resolver: res, Renderer: rnd})
 	assert.Contains(t, result, "+12/-3", "file with counts shows the suffix")
 	for line := range strings.SplitSeq(result, "\n") {
+		if strings.Contains(line, "main.go") {
+			assert.True(t, strings.HasSuffix(line, "+12/-3"), "counts are right-aligned: %q", line)
+			assert.Equal(t, 28, lipgloss.Width(line), "counts end at the pane edge (width-2)")
+		}
 		if strings.Contains(line, "util.go") {
 			assert.NotContains(t, line, "+", "file without counts entry has no suffix")
 		}

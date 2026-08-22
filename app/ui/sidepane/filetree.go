@@ -585,12 +585,13 @@ func (ft *FileTree) renderFileEntry(e treeEntry, idx, width int, rc renderCtx) s
 	}
 
 	prefix := reviewMark + statusMark
-	name := prefix + e.name + counts + marker
+	name := prefix + e.name + marker
 	maxWidth := width - 2
+	countsWidth := lipgloss.Width(counts) // 0 when no counts; includes the leading space gap
 
 	// truncate from the left of the filename when it exceeds pane width
-	if lipgloss.Width(name) > maxWidth && maxWidth > 4 {
-		budget := maxWidth - lipgloss.Width(prefix) - lipgloss.Width(counts) - lipgloss.Width(marker) - 1 // 1 for "…"
+	if lipgloss.Width(name)+countsWidth > maxWidth && maxWidth > 4 {
+		budget := maxWidth - lipgloss.Width(prefix) - countsWidth - lipgloss.Width(marker) - 1 // 1 for "…"
 		if budget > 0 && runewidth.StringWidth(e.name) > budget {
 			runes := []rune(e.name)
 			w := 0
@@ -603,8 +604,14 @@ func (ft *FileTree) renderFileEntry(e treeEntry, idx, width int, rc renderCtx) s
 				w += rw
 				start = i
 			}
-			name = prefix + "…" + string(runes[start:]) + counts + marker
+			name = prefix + "…" + string(runes[start:]) + marker
 		}
+	}
+
+	// right-align counts against the pane edge
+	if counts != "" {
+		pad := max(maxWidth-lipgloss.Width(name)-countsWidth, 0)
+		name += strings.Repeat(" ", pad) + counts
 	}
 
 	if isSelected {
