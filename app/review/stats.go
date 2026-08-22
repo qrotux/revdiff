@@ -110,8 +110,13 @@ func ComputeStats(req StatsRequest) Stats {
 	// the divider would be discarded anyway.
 	for _, e := range req.Entries {
 		if e.Status == diff.FileUntracked {
-			lines, partial := readUntracked(roots, e.Path, stats.Partial)
-			stats.Partial = partial
+			lines, ok := readUntracked(roots, e.Path)
+			if !ok {
+				// unknown counts: flag partial and leave the file out of PerFile
+				// rather than recording a misleading +0/-0.
+				stats.Partial = true
+				continue
+			}
 			adds, removes := diff.CountChanges(lines)
 			stats.Adds += adds
 			stats.Removes += removes
@@ -121,6 +126,7 @@ func ComputeStats(req StatsRequest) Stats {
 		lines, err := req.Differ.FileDiff(diff.FileDiffRequest{Ref: req.Ref, Path: e.Path, OldPath: e.OldPath, Staged: req.Staged})
 		if err != nil {
 			stats.Err = err
+			stats.PerFile = nil // incomplete map must not render as per-file truth
 			return stats
 		}
 		if len(lines) == 0 && !req.Staged && e.Status == diff.FileAdded {
@@ -128,6 +134,7 @@ func ComputeStats(req StatsRequest) Stats {
 			switch {
 			case cachedErr != nil:
 				stats.Partial = true
+				continue // counts unknown, same rule as unreadable untracked
 			case len(cached) > 0:
 				lines = cached
 			}
@@ -141,9 +148,9 @@ func ComputeStats(req StatsRequest) Stats {
 }
 
 // readUntracked reads an untracked file off disk for stats accounting.
-// Returns the read lines (or nil) and a partial flag combining the prior
-// partial state with any failure from the path-safety check or the read
-// itself. Wrapper around safeWorkDirPath + diff.ReadFileAsAdded; isolates
+// Returns the read lines and ok=false on any failure from the path-safety
+// check or the read itself; the caller flags Partial and skips the file.
+// Wrapper around safeWorkDirPath + diff.ReadFileAsAdded; isolates
 // the fallback-failure bookkeeping to keep ComputeStats's outer loop flat.
 //
 // Non-regular files (FIFOs, devices, sockets, directories that survived the
@@ -153,32 +160,32 @@ func ComputeStats(req StatsRequest) Stats {
 // path inside diff.ReadFileAsAdded: a successful return with a single
 // placeholder line still maps to "+0/-0", which would silently mark the
 // file as fully accounted; flagging Partial here keeps the footer honest.
-func readUntracked(roots workDirRoots, relPath string, prevPartial bool) ([]diff.DiffLine, bool) {
+func readUntracked(roots workDirRoots, relPath string) ([]diff.DiffLine, bool) {
 	path, ok := safeWorkDirPath(roots.workDir, roots.realWorkDir, relPath)
 	if !ok {
-		return nil, true
+		return nil, false
 	}
 	info, err := os.Stat(path)
 	if err != nil {
-		return nil, true
+		return nil, false
 	}
 	if !info.Mode().IsRegular() {
-		return nil, true
+		return nil, false
 	}
 	if info.Size() > maxUntrackedBytes {
-		return nil, true
+		return nil, false
 	}
 	lines, err := diff.ReadFileAsAdded(path)
 	if err != nil {
-		return nil, true
+		return nil, false
 	}
 	if isBinaryPlaceholderLines(lines) {
 		// the file is binary or otherwise unreadable as text; ReadFileAsAdded
 		// emits a placeholder but no add/remove signal. Counting it as zero
-		// would silently drop it from the footer's total — flag partial.
-		return nil, true
+		// would silently drop it from the footer's total — report failure.
+		return nil, false
 	}
-	return lines, prevPartial
+	return lines, true
 }
 
 // isBinaryPlaceholderLines reports whether ReadFileAsAdded returned a

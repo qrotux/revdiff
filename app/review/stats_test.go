@@ -128,6 +128,50 @@ func TestComputeStats_PerFileCounts(t *testing.T) {
 	assert.Equal(t, got.Adds, got.PerFile["a.go"].Adds+got.PerFile["b.go"].Adds+got.PerFile["new.txt"].Adds)
 }
 
+func TestComputeStats_PerFileSkipsUnreadableUntracked(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "ok.txt"), []byte("one\n"), 0o600))
+	entries := []diff.FileEntry{
+		{Path: "ok.txt", Status: diff.FileUntracked},
+		{Path: "missing.txt", Status: diff.FileUntracked},
+	}
+	got := ComputeStats(StatsRequest{Differ: fakeDiffer{}, WorkDir: root, Entries: entries})
+	assert.True(t, got.Partial, "unreadable untracked flags partial")
+	assert.NotContains(t, got.PerFile, "missing.txt", "unknown counts must not render as +0/-0")
+	assert.Equal(t, FileCount{Adds: 1}, got.PerFile["ok.txt"])
+	assert.Len(t, got.PerFile, 1)
+}
+
+func TestComputeStats_PerFileSkipsFailedStagedFallback(t *testing.T) {
+	entries := []diff.FileEntry{{Path: "a.go", Status: diff.FileAdded}}
+	differ := fakeDiffer{fn: func(req diff.FileDiffRequest) ([]diff.DiffLine, error) {
+		if req.Staged {
+			return nil, errors.New("boom")
+		}
+		return nil, nil // empty primary diff triggers the staged fallback
+	}}
+	got := ComputeStats(StatsRequest{Differ: differ, Entries: entries})
+	assert.True(t, got.Partial)
+	require.NoError(t, got.Err)
+	assert.Empty(t, got.PerFile, "failed fallback leaves counts unknown")
+}
+
+func TestComputeStats_ErrDropsPerFile(t *testing.T) {
+	entries := []diff.FileEntry{
+		{Path: "a.go", Status: diff.FileModified},
+		{Path: "b.go", Status: diff.FileModified},
+	}
+	differ := fakeDiffer{fn: func(req diff.FileDiffRequest) ([]diff.DiffLine, error) {
+		if req.Path == "b.go" {
+			return nil, errors.New("boom")
+		}
+		return []diff.DiffLine{{ChangeType: diff.ChangeAdd}}, nil
+	}}
+	got := ComputeStats(StatsRequest{Differ: differ, Entries: entries})
+	require.Error(t, got.Err)
+	assert.Nil(t, got.PerFile, "mid-list error must not expose a partial per-file map")
+}
+
 func TestComputeStats_RenamePassesOldPath(t *testing.T) {
 	// a renamed+edited entry must thread OldPath into the FileDiff request so
 	// the renderer produces the minimal rename-aware diff (real +/- only),

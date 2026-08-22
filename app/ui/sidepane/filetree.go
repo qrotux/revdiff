@@ -589,6 +589,12 @@ func (ft *FileTree) renderFileEntry(e treeEntry, idx, width int, rc renderCtx) s
 	maxWidth := width - 2
 	countsWidth := lipgloss.Width(counts) // 0 when no counts; includes the leading space gap
 
+	// hide counts entirely when they leave no room for even a truncated name
+	// ("…" + 1 cell) — appending them anyway would overflow the pane and wrap.
+	if counts != "" && lipgloss.Width(prefix)+countsWidth+lipgloss.Width(marker)+2 > maxWidth {
+		counts, countsWidth = "", 0
+	}
+
 	// truncate from the left of the filename when it exceeds pane width
 	if lipgloss.Width(name)+countsWidth > maxWidth && maxWidth > 4 {
 		budget := maxWidth - lipgloss.Width(prefix) - countsWidth - lipgloss.Width(marker) - 1 // 1 for "…"

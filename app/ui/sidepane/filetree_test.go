@@ -338,6 +338,19 @@ func TestFileTree_RenderCountsTruncatesName(t *testing.T) {
 	assert.Contains(t, result, "+7/-1", "counts survive truncation")
 }
 
+func TestFileTree_RenderCountsHiddenWhenTooWide(t *testing.T) {
+	ft := NewFileTree(fileEntries("some_file_name.go"))
+	res := style.NewResolver(style.Colors{})
+	rnd := style.NewRenderer(res)
+	counts := map[string]FileCount{"some_file_name.go": {Adds: 10000, Removes: 10000}}
+
+	result := ft.Render(FileTreeRender{Width: 20, Height: 100, Counts: counts, Resolver: res, Renderer: rnd})
+	assert.NotContains(t, result, "10000", "counts wider than the pane are hidden")
+	for line := range strings.SplitSeq(result, "\n") {
+		assert.LessOrEqual(t, lipgloss.Width(line), 18, "no line may exceed pane width: %q", line)
+	}
+}
+
 func TestFileTree_RenderEmpty(t *testing.T) {
 	ft := NewFileTree(nil)
 	res := style.NewResolver(style.Colors{Accent: "#5f87ff", Border: "#585858", Normal: "#d0d0d0", Muted: "#6c6c6c", SelectedFg: "#ffffaf", SelectedBg: "#303030", Annotation: "#ffd700", CursorBg: "#3a3a3a", AddFg: "#87d787", AddBg: "#022800", RemoveFg: "#ff8787", RemoveBg: "#3D0100"})
