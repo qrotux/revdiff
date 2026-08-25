@@ -39,7 +39,9 @@ var hunkKeywordRe = regexp.MustCompile(`(?i)\bhunk\b`)
 
 // newAnnotationInput creates and focuses a text input for annotation editing.
 // prefixWidth accounts for the visible prefix characters (cursor col + emoji + label + margin).
-func (m *Model) newAnnotationInput(placeholder string, prefixWidth int) (textinput.Model, tea.Cmd) {
+// idx is the diff line the input hangs under (-1 for the file-level one) — it decides
+// whether the input spans the pane or only its side-by-side half.
+func (m *Model) newAnnotationInput(placeholder string, prefixWidth, idx int) (textinput.Model, tea.Cmd) {
 	ti := textinput.New()
 	ti.Placeholder = placeholder
 	// static cursor, set before Focus so no blink command is scheduled. the input is painted
@@ -49,7 +51,7 @@ func (m *Model) newAnnotationInput(placeholder string, prefixWidth int) (textinp
 	ti.Cursor.SetMode(cursor.CursorStatic)
 	cmd := ti.Focus()
 	ti.CharLimit = annotCharLimit
-	ti.Width = max(10, m.diffContentWidth()-prefixWidth)
+	ti.Width = max(10, m.annotWrapWidth(idx)+1-prefixWidth) // +1: annotWrapWidth excludes the cursor column
 
 	// set DiffBg on all textinput sub-styles so View() output inherits the pane background.
 	// wrapping View() externally doesn't work because lipgloss Render emits \033[0m resets.
@@ -108,7 +110,7 @@ func (m *Model) startAnnotation() tea.Cmd {
 		break
 	}
 
-	ti, cmd := m.newAnnotationInput(placeholder, 3+lipgloss.Width(m.annotPrefix())) // cursor col + annotation prefix + border margin
+	ti, cmd := m.newAnnotationInput(placeholder, 3+lipgloss.Width(m.annotPrefix()), m.nav.diffCursor) // cursor col + annotation prefix + border margin
 	if preFill != "" {
 		ti.SetValue(preFill)
 	}
@@ -175,7 +177,7 @@ func (m *Model) startFileAnnotation() tea.Cmd {
 		break
 	}
 
-	ti, cmd := m.newAnnotationInput(placeholder, 3+lipgloss.Width(m.annotFilePrefix())) // cursor col + file annotation prefix + border margin
+	ti, cmd := m.newAnnotationInput(placeholder, 3+lipgloss.Width(m.annotFilePrefix()), -1) // cursor col + file annotation prefix + border margin
 	if preFill != "" {
 		ti.SetValue(preFill)
 	}
@@ -452,18 +454,18 @@ func (m Model) annotationPrefixBody(key string) (prefix, body string) {
 }
 
 // annotationVisualRows is the single source of truth for how an annotation is
-// painted: it returns the fully-styled visual rows for (prefix, body) at the
-// current pane width. wrappedAnnotationLineCount uses len() of this; the
+// painted: it returns the fully-styled visual rows for (prefix, body) at wrapW
+// columns. wrappedAnnotationLineCount uses len() of this; the
 // painter iterates these rows directly. results are memoized on rowCache;
 // invalidation is the caller's responsibility (handleFileLoaded, applyTheme,
 // cancelThemeSelect). pointer receiver is mandatory: the method writes to
 // m.annot.rowCache and the consistency with invalidateRenderCaches protects
 // against future LRU/slice replacements that would silently no-op on a value
 // receiver.
-func (m *Model) annotationVisualRows(prefix, body string) []string {
-	// 1 for cursor column; clamp to wrapMinContent so the cache key normalizes
-	// tiny-pane widths that all produce identical no-wrap output.
-	wrapW := max(m.diffContentWidth()-1, wrapMinContent)
+func (m *Model) annotationVisualRows(prefix, body string, wrapW int) []string {
+	// clamp to wrapMinContent so the cache key normalizes tiny-pane widths that
+	// all produce identical no-wrap output.
+	wrapW = max(wrapW, wrapMinContent)
 	key := annotCacheKey{prefix: prefix, body: body, width: wrapW}
 	if rows, ok := m.annot.rowCache[key]; ok {
 		return rows
@@ -506,18 +508,33 @@ func (m Model) composeAnnotationRows(prefix, body string, wrapW int) []string {
 }
 
 // wrappedAnnotationLineCount returns the number of visual rows an annotation occupies.
-// annotations always wrap at the pane width regardless of wrapMode.
+// annotations always wrap regardless of wrapMode; idx picks the width they wrap at.
 // resolves (prefix, body) via annotationPrefixBody and defers to the chokepoint
 // annotationVisualRows so the height query and the painter cannot drift apart.
 // returns 1 when no annotation matches the key (preserves prior behavior). when an
 // annotation exists with an empty body, the chokepoint produces a single prefix-only
 // row, matching master's behavior for blank annotations preloaded via --annotations.
-func (m *Model) wrappedAnnotationLineCount(key string) int {
+func (m *Model) wrappedAnnotationLineCount(key string, idx int) int {
 	prefix, body := m.annotationPrefixBody(key)
 	if prefix == "" && body == "" {
 		return 1
 	}
-	return len(m.annotationVisualRows(prefix, body))
+	return len(m.annotationVisualRows(prefix, body, m.annotWrapWidth(idx)))
+}
+
+// annotWrapWidth returns the column budget an annotation for diff line idx wraps
+// into: the diff pane minus its cursor column, or the line's own half when the
+// block is confined to one (see annotHalf). idx < 0 is the file-level annotation.
+func (m Model) annotWrapWidth(idx int) int {
+	side, ok := m.annotHalf(idx)
+	if !ok {
+		return m.diffContentWidth() - 1
+	}
+	left, right := m.sideBySideHalfWidths()
+	if side == sideBySideNew {
+		return right
+	}
+	return left
 }
 
 // buildAnnotationSet returns a set of annotation keys for the current file.

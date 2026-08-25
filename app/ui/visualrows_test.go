@@ -46,7 +46,7 @@ func rowMathModel(t *testing.T) (Model, []int, map[string]bool) {
 
 	require.Greater(t, m.wrappedLineCount(0), 1, "fixture must wrap a diff line")
 	require.Greater(t, m.fileAnnotationRows(), 1, "fixture must wrap the file annotation")
-	require.Greater(t, m.wrappedAnnotationLineCount(m.annotationKey(1, string(diff.ChangeContext))), 1,
+	require.Greater(t, m.wrappedAnnotationLineCount(m.annotationKey(1, string(diff.ChangeContext)), -1), 1,
 		"fixture must wrap the inline annotation")
 	require.Zero(t, m.hunkLineHeight(1, hunks, annotationSet), "fixture must contain a collapsed hidden line")
 

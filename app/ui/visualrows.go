@@ -54,7 +54,7 @@ func (m Model) fileAnnotationRows() int {
 	if !m.hasFileAnnotation() {
 		return 0
 	}
-	return m.wrappedAnnotationLineCount(annotKeyFile)
+	return m.wrappedAnnotationLineCount(annotKeyFile, -1)
 }
 
 // hunkLineHeight returns the visual row count for a single diff line,
@@ -91,7 +91,7 @@ func (m Model) lineAnnotationRows(idx int, annotationSet map[string]bool) int {
 	if !annotationSet[key] {
 		return 0
 	}
-	return m.wrappedAnnotationLineCount(key)
+	return m.wrappedAnnotationLineCount(key, idx)
 }
 
 // cursorViewportY computes the actual viewport Y position of the cursor,
@@ -214,7 +214,7 @@ func (m Model) rowOnAnnotationSubLine(idx, relRow, h int, hunks []int, annSet ma
 	if !annSet[key] {
 		return false
 	}
-	annRows := m.wrappedAnnotationLineCount(key)
+	annRows := m.wrappedAnnotationLineCount(key, idx)
 	return annRows > 0 && relRow >= h-annRows
 }
 
@@ -237,7 +237,7 @@ func (m Model) rowOnAnnotationSubLine(idx, relRow, h int, hunks []int, annSet ma
 // index.
 func (m Model) visualRowToDiffLine(row int) (idx int, onAnnotation bool) {
 	if len(m.file.lines) == 0 {
-		if m.hasFileAnnotation() && row >= 0 && row < m.wrappedAnnotationLineCount(annotKeyFile) {
+		if m.hasFileAnnotation() && row >= 0 && row < m.wrappedAnnotationLineCount(annotKeyFile, -1) {
 			return -1, false
 		}
 		return m.nav.diffCursor, false
@@ -255,7 +255,7 @@ func (m Model) visualRowToDiffLine(row int) (idx int, onAnnotation bool) {
 
 	running := 0
 	if m.hasFileAnnotation() {
-		fileRows := m.wrappedAnnotationLineCount(annotKeyFile)
+		fileRows := m.wrappedAnnotationLineCount(annotKeyFile, -1)
 		if row < fileRows {
 			return -1, false
 		}
@@ -301,7 +301,7 @@ func (m Model) visualRowToDiffLine(row int) (idx int, onAnnotation bool) {
 // computation when they are already built; both must describe the current file.
 func (m Model) cursorVisualHeight(hunks []int, annotationSet map[string]bool) int {
 	if m.cursorOnFileAnnotationLine() {
-		return m.wrappedAnnotationLineCount(annotKeyFile)
+		return m.wrappedAnnotationLineCount(annotKeyFile, -1)
 	}
 	if m.nav.diffCursor < 0 || m.nav.diffCursor >= len(m.file.lines) {
 		return 1
@@ -311,7 +311,7 @@ func (m Model) cursorVisualHeight(hunks []int, annotationSet map[string]bool) in
 		if dl.ChangeType == diff.ChangeDivider {
 			return 1
 		}
-		return m.wrappedAnnotationLineCount(m.annotationKey(m.diffLineNum(dl), string(dl.ChangeType)))
+		return m.wrappedAnnotationLineCount(m.annotationKey(m.diffLineNum(dl), string(dl.ChangeType)), m.nav.diffCursor)
 	}
 	return m.hunkLineHeight(m.nav.diffCursor, hunks, annotationSet)
 }

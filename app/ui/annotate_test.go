@@ -1502,7 +1502,7 @@ func TestModel_CursorViewportYWithWrappedAnnotation(t *testing.T) {
 		m.store.Add(annotation.Annotation{File: "a.go", Line: 0, Type: "", Comment: longComment})
 		defer m.store.Delete("a.go", 0, "")
 
-		wrapCount := m.wrappedAnnotationLineCount(annotKeyFile)
+		wrapCount := m.wrappedAnnotationLineCount(annotKeyFile, -1)
 		assert.Greater(t, wrapCount, 1, "long file annotation should wrap to multiple rows")
 
 		m.nav.diffCursor = 0
@@ -1518,7 +1518,7 @@ func TestModel_CursorViewportYWithWrappedAnnotation(t *testing.T) {
 		defer m.store.Delete("a.go", 1, " ")
 
 		key := m.annotationKey(1, " ")
-		wrapCount := m.wrappedAnnotationLineCount(key)
+		wrapCount := m.wrappedAnnotationLineCount(key, -1)
 		assert.Greater(t, wrapCount, 1, "long inline annotation should wrap to multiple rows")
 
 		m.nav.diffCursor = 1
@@ -1529,7 +1529,7 @@ func TestModel_CursorViewportYWithWrappedAnnotation(t *testing.T) {
 		m.store.Add(annotation.Annotation{File: "a.go", Line: 0, Type: "", Comment: "short"})
 		defer m.store.Delete("a.go", 0, "")
 
-		assert.Equal(t, 1, m.wrappedAnnotationLineCount(annotKeyFile))
+		assert.Equal(t, 1, m.wrappedAnnotationLineCount(annotKeyFile, -1))
 	})
 }
 
@@ -1561,8 +1561,8 @@ func TestModel_CursorViewportYFromOffsetsMatchesDirectCalculation(t *testing.T) 
 	annotationSet := m.buildAnnotationSet()
 	offsets := m.cursorVisualOffsets(hunks, annotationSet)
 	require.Greater(t, m.wrappedLineCount(0), 1, "fixture must wrap a diff line")
-	require.Greater(t, m.wrappedAnnotationLineCount(annotKeyFile), 1, "fixture must wrap the file annotation")
-	require.Greater(t, m.wrappedAnnotationLineCount(m.annotationKey(1, string(diff.ChangeContext))), 1,
+	require.Greater(t, m.wrappedAnnotationLineCount(annotKeyFile, -1), 1, "fixture must wrap the file annotation")
+	require.Greater(t, m.wrappedAnnotationLineCount(m.annotationKey(1, string(diff.ChangeContext)), -1), 1,
 		"fixture must wrap the inline annotation")
 	require.Zero(t, m.hunkLineHeight(1, hunks, annotationSet), "fixture must contain a collapsed hidden line")
 
@@ -1592,7 +1592,7 @@ func TestModel_RenderWrappedAnnotation(t *testing.T) {
 		m.store.Add(annotation.Annotation{File: "a.go", Line: 0, Type: "", Comment: longComment})
 		defer m.store.Delete("a.go", 0, "")
 
-		wrapCount := m.wrappedAnnotationLineCount(annotKeyFile)
+		wrapCount := m.wrappedAnnotationLineCount(annotKeyFile, -1)
 		assert.Greater(t, wrapCount, 1, "annotation should wrap")
 		// cursor chevron appears exactly once (first line only)
 		m.nav.diffCursor = -1
@@ -1923,7 +1923,7 @@ func TestModel_WrappedAnnotationLineCount_MultiLine(t *testing.T) {
 		m.store.Add(annotation.Annotation{File: "a.go", Line: 1, Type: " ", Comment: "hi"})
 		defer m.store.Delete("a.go", 1, " ")
 
-		assert.Equal(t, 1, m.wrappedAnnotationLineCount(m.annotationKey(1, " ")))
+		assert.Equal(t, 1, m.wrappedAnnotationLineCount(m.annotationKey(1, " "), -1))
 	})
 
 	t.Run("multi-line without wrap counts each logical line", func(t *testing.T) {
@@ -1931,7 +1931,7 @@ func TestModel_WrappedAnnotationLineCount_MultiLine(t *testing.T) {
 		m.store.Add(annotation.Annotation{File: "a.go", Line: 1, Type: " ", Comment: "one\ntwo\nthree"})
 		defer m.store.Delete("a.go", 1, " ")
 
-		assert.Equal(t, 3, m.wrappedAnnotationLineCount(m.annotationKey(1, " ")))
+		assert.Equal(t, 3, m.wrappedAnnotationLineCount(m.annotationKey(1, " "), -1))
 	})
 
 	t.Run("multi-line with inner-line wrap sums wrapped rows", func(t *testing.T) {
@@ -1943,7 +1943,7 @@ func TestModel_WrappedAnnotationLineCount_MultiLine(t *testing.T) {
 		m.store.Add(annotation.Annotation{File: "a.go", Line: 1, Type: " ", Comment: long + "\n" + short})
 		defer m.store.Delete("a.go", 1, " ")
 
-		count := m.wrappedAnnotationLineCount(m.annotationKey(1, " "))
+		count := m.wrappedAnnotationLineCount(m.annotationKey(1, " "), -1)
 		assert.Greater(t, count, 2, "long-first-line + short-second-line must exceed two rows")
 	})
 
@@ -1952,7 +1952,7 @@ func TestModel_WrappedAnnotationLineCount_MultiLine(t *testing.T) {
 		m.store.Add(annotation.Annotation{File: "a.go", Line: 0, Type: "", Comment: "line1\nline2"})
 		defer m.store.Delete("a.go", 0, "")
 
-		assert.Equal(t, 2, m.wrappedAnnotationLineCount(annotKeyFile))
+		assert.Equal(t, 2, m.wrappedAnnotationLineCount(annotKeyFile, -1))
 	})
 
 	t.Run("file-level multi-line with continuation-wrap", func(t *testing.T) {
@@ -1964,14 +1964,14 @@ func TestModel_WrappedAnnotationLineCount_MultiLine(t *testing.T) {
 		m.store.Add(annotation.Annotation{File: "a.go", Line: 0, Type: "", Comment: "short\n" + long})
 		defer m.store.Delete("a.go", 0, "")
 
-		count := m.wrappedAnnotationLineCount(annotKeyFile)
+		count := m.wrappedAnnotationLineCount(annotKeyFile, -1)
 		assert.Greater(t, count, 2, "second line wraps due to length, total exceeds 2")
 	})
 
 	t.Run("empty annotation yields one row", func(t *testing.T) {
 		m := newModel()
 		// no annotation stored — lookup returns empty, falls through to baseline
-		assert.Equal(t, 1, m.wrappedAnnotationLineCount(m.annotationKey(42, "+")))
+		assert.Equal(t, 1, m.wrappedAnnotationLineCount(m.annotationKey(42, "+"), -1))
 	})
 }
 
@@ -2490,7 +2490,7 @@ func TestModel_EditorFinishedScrollsToShowMultilineAnnotation(t *testing.T) {
 	require.Len(t, anns, 1, "annotation must be saved")
 
 	cursorTop := model.cursorViewportY()
-	annotRows := model.wrappedAnnotationLineCount(model.annotationKey(4, " "))
+	annotRows := model.wrappedAnnotationLineCount(model.annotationKey(4, " "), -1)
 	cursorBottom := cursorTop + 1 + annotRows - 1 // 1 diff row + annotation rows
 	expectedOffset := cursorBottom - model.layout.viewport.Height + 1
 	assert.Equal(t, expectedOffset, model.layout.viewport.YOffset,
@@ -2725,7 +2725,7 @@ func TestModel_VisualRowToDiffLine_WrappedFileAnnotation(t *testing.T) {
 	longComment := strings.Repeat("word ", 20) // ~100 chars, wraps
 	m.store.Add(annotation.Annotation{File: "a.go", Line: 0, Type: "", Comment: longComment})
 
-	wrapCount := m.wrappedAnnotationLineCount(annotKeyFile)
+	wrapCount := m.wrappedAnnotationLineCount(annotKeyFile, -1)
 	require.Greater(t, wrapCount, 1, "test precondition: file annotation must wrap")
 
 	// every row within the wrapped file annotation maps to idx=-1
@@ -2785,7 +2785,7 @@ func TestModel_VisualRowToDiffLine_WrappedLineAnnotation(t *testing.T) {
 	m.store.Add(annotation.Annotation{File: "a.go", Line: 2, Type: "+", Comment: longComment})
 
 	key := m.annotationKey(2, "+")
-	annCount := m.wrappedAnnotationLineCount(key)
+	annCount := m.wrappedAnnotationLineCount(key, -1)
 	require.Greater(t, annCount, 1, "test precondition: annotation must wrap")
 
 	// line 0 at row 0, line 1 starts at row 1 (1 diff row + annCount annotation rows)
@@ -3096,14 +3096,14 @@ func TestModel_AnnotationVisualRows(t *testing.T) {
 		// height (wrappedAnnotationLineCount) stay in sync. matches master's
 		// behavior where comment = prefix+body is non-empty for any real prefix.
 		m := newModel()
-		rows := m.annotationVisualRows("\U0001f4ac ", "")
+		rows := m.annotationVisualRows("\U0001f4ac ", "", m.annotWrapWidth(-1))
 		require.Len(t, rows, 1)
 		assert.Contains(t, rows[0], "\U0001f4ac")
 	})
 
 	t.Run("single-line body returns one row", func(t *testing.T) {
 		m := newModel()
-		rows := m.annotationVisualRows("\U0001f4ac ", "hello")
+		rows := m.annotationVisualRows("\U0001f4ac ", "hello", m.annotWrapWidth(-1))
 		require.Len(t, rows, 1)
 		assert.Contains(t, rows[0], "hello")
 		assert.Contains(t, rows[0], "\U0001f4ac")
@@ -3111,7 +3111,7 @@ func TestModel_AnnotationVisualRows(t *testing.T) {
 
 	t.Run("multi-line body splits on newline", func(t *testing.T) {
 		m := newModel()
-		rows := m.annotationVisualRows("\U0001f4ac ", "one\ntwo\nthree")
+		rows := m.annotationVisualRows("\U0001f4ac ", "one\ntwo\nthree", m.annotWrapWidth(-1))
 		require.Len(t, rows, 3)
 		assert.Contains(t, rows[0], "one")
 		assert.Contains(t, rows[1], "two")
@@ -3123,14 +3123,14 @@ func TestModel_AnnotationVisualRows(t *testing.T) {
 		m.layout.width = 40
 		m.layout.treeWidth = 8
 		long := strings.Repeat("alpha ", 20)
-		rows := m.annotationVisualRows("\U0001f4ac ", long)
+		rows := m.annotationVisualRows("\U0001f4ac ", long, m.annotWrapWidth(-1))
 		assert.Greater(t, len(rows), 1, "long body must wrap to more than one row")
 	})
 
 	t.Run("prefix affects row-0 content", func(t *testing.T) {
 		m := newModel()
-		fileRows := m.annotationVisualRows("\U0001f4ac file: ", "x")
-		lineRows := m.annotationVisualRows("\U0001f4ac ", "x")
+		fileRows := m.annotationVisualRows("\U0001f4ac file: ", "x", m.annotWrapWidth(-1))
+		lineRows := m.annotationVisualRows("\U0001f4ac ", "x", m.annotWrapWidth(-1))
 		require.Len(t, fileRows, 1)
 		require.Len(t, lineRows, 1)
 		assert.Contains(t, fileRows[0], "file:")
@@ -3139,8 +3139,8 @@ func TestModel_AnnotationVisualRows(t *testing.T) {
 
 	t.Run("cache hit returns identical slice on repeat call", func(t *testing.T) {
 		m := newModel()
-		first := m.annotationVisualRows("\U0001f4ac ", "cached body")
-		second := m.annotationVisualRows("\U0001f4ac ", "cached body")
+		first := m.annotationVisualRows("\U0001f4ac ", "cached body", m.annotWrapWidth(-1))
+		second := m.annotationVisualRows("\U0001f4ac ", "cached body", m.annotWrapWidth(-1))
 		// identical backing array means a real cache hit; value-equality would
 		// pass even if the cache short-circuit was removed (recompute returns
 		// equal bytes), so compare backing-array addresses via &slice[0].
@@ -3154,26 +3154,26 @@ func TestModel_AnnotationVisualRows(t *testing.T) {
 	t.Run("different width creates new cache entry", func(t *testing.T) {
 		m := newModel()
 		// first call at wider pane
-		m.annotationVisualRows("\U0001f4ac ", "body")
+		m.annotationVisualRows("\U0001f4ac ", "body", m.annotWrapWidth(-1))
 		assert.Len(t, m.annot.rowCache, 1)
 		// shrink pane → new wrap width → new cache key
 		m.layout.width = 40
 		m.layout.treeWidth = 8
-		m.annotationVisualRows("\U0001f4ac ", "body")
+		m.annotationVisualRows("\U0001f4ac ", "body", m.annotWrapWidth(-1))
 		assert.Len(t, m.annot.rowCache, 2)
 	})
 
 	t.Run("different prefix creates new cache entry", func(t *testing.T) {
 		m := newModel()
-		m.annotationVisualRows("\U0001f4ac ", "body")
-		m.annotationVisualRows("\U0001f4ac file: ", "body")
+		m.annotationVisualRows("\U0001f4ac ", "body", m.annotWrapWidth(-1))
+		m.annotationVisualRows("\U0001f4ac file: ", "body", m.annotWrapWidth(-1))
 		assert.Len(t, m.annot.rowCache, 2)
 	})
 
 	t.Run("different body creates new cache entry", func(t *testing.T) {
 		m := newModel()
-		m.annotationVisualRows("\U0001f4ac ", "first")
-		m.annotationVisualRows("\U0001f4ac ", "second")
+		m.annotationVisualRows("\U0001f4ac ", "first", m.annotWrapWidth(-1))
+		m.annotationVisualRows("\U0001f4ac ", "second", m.annotWrapWidth(-1))
 		assert.Len(t, m.annot.rowCache, 2)
 	})
 }
@@ -3225,8 +3225,8 @@ func TestModel_WrappedAnnotationLineCount_MatchesChokepoint(t *testing.T) {
 				key = m.annotationKey(tc.line, tc.typ)
 			}
 			prefix, body := m.annotationPrefixBody(key)
-			rows := m.annotationVisualRows(prefix, body)
-			count := m.wrappedAnnotationLineCount(key)
+			rows := m.annotationVisualRows(prefix, body, m.annotWrapWidth(-1))
+			count := m.wrappedAnnotationLineCount(key, -1)
 			assert.Equal(t, len(rows), count, "wrappedAnnotationLineCount must equal len(annotationVisualRows)")
 		})
 	}
@@ -3246,13 +3246,13 @@ func TestModel_AnnotationVisualRows_EmptyBodyEmitsPrefixRow(t *testing.T) {
 	m.file.lines = []diff.DiffLine{{NewNum: 1, Content: "line1", ChangeType: diff.ChangeContext}}
 
 	// line-level prefix with empty body emits exactly one row (the styled prefix).
-	rows := m.annotationVisualRows("\U0001f4ac ", "")
+	rows := m.annotationVisualRows("\U0001f4ac ", "", m.annotWrapWidth(-1))
 	require.Len(t, rows, 1, "empty body must emit one prefix-only row, not zero")
 	assert.Contains(t, rows[0], "\U0001f4ac")
 
 	// wrappedAnnotationLineCount agrees with paint when annotation is in the store.
 	m.store.Add(annotation.Annotation{File: "a.go", Line: 1, Type: " ", Comment: ""})
-	count := m.wrappedAnnotationLineCount(m.annotationKey(1, " "))
+	count := m.wrappedAnnotationLineCount(m.annotationKey(1, " "), -1)
 	assert.Equal(t, 1, count, "height query must match paint (1 row) for empty body")
 }
 
@@ -3274,7 +3274,7 @@ func TestModel_FileAnnotation_EmptyBody_Renders(t *testing.T) {
 	defer m.store.Delete("a.go", 0, "")
 
 	assert.True(t, m.hasFileAnnotation(), "empty-body file annotation must register as present")
-	assert.Equal(t, 1, m.wrappedAnnotationLineCount(annotKeyFile), "height query must return 1 row for empty body")
+	assert.Equal(t, 1, m.wrappedAnnotationLineCount(annotKeyFile, -1), "height query must return 1 row for empty body")
 
 	rendered := m.renderDiff()
 	// the file annotation header must emit a row containing the file prefix even with empty body
@@ -3394,7 +3394,7 @@ func TestModel_AnnotationVisualRows_ByteEquivalentToMaster(t *testing.T) {
 			m.layout.treeWidth = tc.treeWidth
 			m.file.lines = []diff.DiffLine{{NewNum: 1, Content: "line1", ChangeType: diff.ChangeContext}}
 
-			rows := m.annotationVisualRows(tc.prefix, tc.body)
+			rows := m.annotationVisualRows(tc.prefix, tc.body, m.annotWrapWidth(-1))
 			got := strings.Join(rows, "\n")
 			assert.Equal(t, tc.expected, got, "annotationVisualRows must match pre-refactor master byte-for-byte")
 		})
@@ -3445,7 +3445,7 @@ func TestModel_AnnotationInputCursorIsStatic(t *testing.T) {
 	// a blinking cursor is invisible here anyway (the input is painted inside renderDiff)
 	// but its timer would drive a full re-render twice a second
 	m := testModel([]string{"a.go"}, nil)
-	ti, cmd := m.newAnnotationInput("annotation...", 4)
+	ti, cmd := m.newAnnotationInput("annotation...", 4, -1)
 	assert.Equal(t, bubblecursor.CursorStatic, ti.Cursor.Mode(), "cursor must not blink")
 	assert.Nil(t, cmd, "focus must not schedule a blink command")
 }

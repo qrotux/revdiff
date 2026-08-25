@@ -179,8 +179,8 @@ func TestModel_CancelThemeSelect_InvalidatesAnnotationRows(t *testing.T) {
 	m.previewThemeByName("dracula")
 	// populate cache AFTER the preview so cached rows carry dracula's
 	// AnnotationInline styling — exactly the stale-bytes scenario the fix targets.
-	m.annotationVisualRows("\U0001f4ac ", "one")
-	m.annotationVisualRows("\U0001f4ac ", "two")
+	m.annotationVisualRows("\U0001f4ac ", "one", m.annotWrapWidth(-1))
+	m.annotationVisualRows("\U0001f4ac ", "two", m.annotWrapWidth(-1))
 	require.Len(t, m.annot.rowCache, 2)
 
 	m.cancelThemeSelect()

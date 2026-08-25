@@ -453,10 +453,40 @@ func (m Model) sideBySideSeparator() string {
 	return b.String()
 }
 
+// annotHalf reports which half an annotation block for diff line idx is confined
+// to, and whether it is confined at all. A context line is the same line on both
+// halves, so — like a divider row — its block spans the pane instead: confining it
+// to one half would make it jump sides as stickySide moves.
+func (m Model) annotHalf(idx int) (sideBySideHalf, bool) {
+	if idx < 0 || !m.sideBySideActive() {
+		return sideBySideOld, false
+	}
+	r := m.sideBySideRowOf(idx)
+	if r >= len(m.sideBySide.rows) || m.sideBySide.rows[r].oldIdx == m.sideBySide.rows[r].newIdx {
+		return sideBySideOld, false
+	}
+	return m.sideBySideHalfOf(idx), true
+}
+
+// sideBySideAnnotationRow lays one already-styled annotation row out inside its
+// half, mirroring renderSideBySideRow: cursor cell, the row padded to the half's
+// budget, the separator in its own column, and pane background across the other
+// half.
+func (m Model) sideBySideAnnotationRow(cursor, row string, side sideBySideHalf) string {
+	leftW, rightW := m.sideBySideHalfWidths()
+	bg := m.resolver.Color(style.ColorKeyDiffPaneBg)
+	half := func(content string, width int, c string) string {
+		return m.sideBySidePadHalf(c+m.extendLineBgTo(content, bg, width), width)
+	}
+	if side == sideBySideOld {
+		return half(row, leftW, cursor) + m.sideBySideSeparator() + half("", rightW, " ")
+	}
+	return half("", leftW, " ") + m.sideBySideSeparator() + half(row, rightW, cursor)
+}
+
 // renderSideBySideAnnotations writes the annotation blocks hanging below a row,
-// left half first, each across the full pane width — half a pane is too narrow
-// for prose. The order is the contract sideBySideAnnotationRowOffset and
-// sideBySideResolveRowOffset compute against.
+// left half first, each inside the half its line is on. The order is the contract
+// sideBySideAnnotationRowOffset and sideBySideResolveRowOffset compute against.
 func (m Model) renderSideBySideAnnotations(b *strings.Builder, row sideBySideRow, annotationMap map[annotLineKey]string) {
 	if row.oldIdx != sideBySideFiller {
 		m.renderAnnotationOrInput(b, row.oldIdx, annotationMap)

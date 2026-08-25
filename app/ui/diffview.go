@@ -420,7 +420,7 @@ func (m Model) renderFileAnnotationHeader(b *strings.Builder, fileComment string
 		if m.nav.diffCursor == -1 && m.layout.focus == paneDiff {
 			cursor = m.renderer.DiffCursor(m.cfg.noColors)
 		}
-		m.renderWrappedAnnotation(b, cursor, m.annotFilePrefix(), fileComment)
+		m.renderWrappedAnnotation(b, cursor, m.annotFilePrefix(), fileComment, -1)
 	}
 }
 
@@ -750,10 +750,14 @@ func (m Model) extendLineBgTo(styled string, bg style.Color, targetWidth int) st
 // renderAnnotationOrInput writes the annotation input or existing annotation below a diff line.
 func (m Model) renderAnnotationOrInput(b *strings.Builder, idx int, annotationMap map[annotLineKey]string) {
 	if m.annot.annotating && !m.annot.fileAnnotating && idx == m.nav.diffCursor {
-		line := " " + m.renderer.AnnotationInline(m.annotPrefix()) + m.annot.input.View()
+		line := m.renderer.AnnotationInline(m.annotPrefix()) + m.annot.input.View()
 		// strip textinput's unstyled trailing padding so extendLineBg can re-pad with DiffBg
 		line = strings.TrimRight(line, " ")
-		b.WriteString(m.extendLineBg(line, m.resolver.Color(style.ColorKeyDiffPaneBg)) + "\n")
+		if side, half := m.annotHalf(idx); half {
+			b.WriteString(m.sideBySideAnnotationRow(" ", line, side) + "\n")
+			return
+		}
+		b.WriteString(m.extendLineBg(" "+line, m.resolver.Color(style.ColorKeyDiffPaneBg)) + "\n")
 		return
 	}
 	dl := m.file.lines[idx]
@@ -764,7 +768,7 @@ func (m Model) renderAnnotationOrInput(b *strings.Builder, idx int, annotationMa
 			if idx == m.nav.diffCursor && m.annot.cursorOnAnnotation && m.layout.focus == paneDiff {
 				cursor = m.renderer.DiffCursor(m.cfg.noColors)
 			}
-			m.renderWrappedAnnotation(b, cursor, m.annotPrefix(), comment)
+			m.renderWrappedAnnotation(b, cursor, m.annotPrefix(), comment, idx)
 		}
 	}
 }
@@ -773,18 +777,24 @@ func (m Model) renderAnnotationOrInput(b *strings.Builder, idx int, annotationMa
 // annotations always wrap regardless of wrapMode since they contain prose.
 // delegates all wrap+style logic to annotationVisualRows (the chokepoint); this
 // painter only prepends the cursor cell on row 0 and pads each visual row with
-// DiffPaneBg via extendLineBg so themed pane backgrounds extend across the full
-// width rather than falling back to terminal default on the right portion.
-func (m Model) renderWrappedAnnotation(b *strings.Builder, cursor, prefix, body string) {
-	rows := m.annotationVisualRows(prefix, body)
+// DiffPaneBg so themed pane backgrounds extend across the full width rather than
+// falling back to terminal default on the right portion — across the pane via
+// extendLineBg, or across the line's own half when annotHalf confines the block.
+func (m Model) renderWrappedAnnotation(b *strings.Builder, cursor, prefix, body string, idx int) {
+	rows := m.annotationVisualRows(prefix, body, m.annotWrapWidth(idx))
 	if len(rows) == 0 {
 		return
 	}
 	paneBg := m.resolver.Color(style.ColorKeyDiffPaneBg)
+	side, half := m.annotHalf(idx)
 	for i, row := range rows {
 		c := " "
 		if i == 0 {
 			c = cursor
+		}
+		if half {
+			b.WriteString(m.sideBySideAnnotationRow(c, row, side) + "\n")
+			continue
 		}
 		b.WriteString(m.extendLineBg(c+row, paneBg) + "\n")
 	}

@@ -2044,7 +2044,7 @@ func TestModel_SyncViewportToCursor_AnnotationRowsVisible(t *testing.T) {
 	m.store.Add(annotation.Annotation{File: "a.go", Line: 4, Type: " ",
 		Comment: "line-a\nline-b\nline-c"})
 
-	annotRows := m.wrappedAnnotationLineCount(m.annotationKey(4, " "))
+	annotRows := m.wrappedAnnotationLineCount(m.annotationKey(4, " "), -1)
 	require.Equal(t, 3, annotRows, "multi-line annotation should occupy 3 rows")
 
 	// viewport height of 4 comfortably fits the 1-row diff line + 3 annotation rows
@@ -2115,7 +2115,7 @@ func TestModel_SyncViewportToCursor_FileAnnotationOverflow(t *testing.T) {
 	m.store.Add(annotation.Annotation{File: "a.go", Line: 0,
 		Comment: "file-a\nfile-b\nfile-c"})
 
-	fileRows := m.wrappedAnnotationLineCount(annotKeyFile)
+	fileRows := m.wrappedAnnotationLineCount(annotKeyFile, -1)
 	require.Greater(t, fileRows, m.layout.viewport.Height, "file annotation must exceed viewport height")
 
 	m.nav.diffCursor = -1 // cursor on file annotation line
@@ -2148,7 +2148,7 @@ func TestModel_SyncViewportToCursor_OnAnnotationSubLineOverflow(t *testing.T) {
 	m.store.Add(annotation.Annotation{File: "a.go", Line: 2, Type: " ",
 		Comment: "note-a\nnote-b\nnote-c"})
 
-	annotRows := m.wrappedAnnotationLineCount(m.annotationKey(2, " "))
+	annotRows := m.wrappedAnnotationLineCount(m.annotationKey(2, " "), -1)
 	require.Equal(t, 3, annotRows, "annotation should occupy 3 rows")
 
 	m.nav.diffCursor = 1

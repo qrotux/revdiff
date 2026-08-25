@@ -1243,7 +1243,7 @@ func TestModel_RenderWrappedAnnotation_MultiLine(t *testing.T) {
 		m := newModel()
 		var b strings.Builder
 		cursor := m.renderer.DiffCursor(m.cfg.noColors)
-		m.renderWrappedAnnotation(&b, cursor, "\U0001f4ac ", "first\nsecond\nthird")
+		m.renderWrappedAnnotation(&b, cursor, "\U0001f4ac ", "first\nsecond\nthird", -1)
 		out := b.String()
 		assert.Contains(t, out, "first", "first logical line present")
 		assert.Contains(t, out, "second", "second logical line present")
@@ -1264,7 +1264,7 @@ func TestModel_RenderWrappedAnnotation_MultiLine(t *testing.T) {
 		m := newModel()
 		var b strings.Builder
 		cursor := m.renderer.DiffCursor(m.cfg.noColors)
-		m.renderWrappedAnnotation(&b, cursor, "\U0001f4ac file: ", "alpha\nbeta")
+		m.renderWrappedAnnotation(&b, cursor, "\U0001f4ac file: ", "alpha\nbeta", -1)
 		out := b.String()
 		rows := strings.Split(strings.TrimRight(out, "\n"), "\n")
 		require.Len(t, rows, 2)
@@ -1276,7 +1276,7 @@ func TestModel_RenderWrappedAnnotation_MultiLine(t *testing.T) {
 		m := newModel()
 		var b strings.Builder
 		cursor := m.renderer.DiffCursor(m.cfg.noColors)
-		m.renderWrappedAnnotation(&b, cursor, "\U0001f4ac ", "file: alpha\nbeta")
+		m.renderWrappedAnnotation(&b, cursor, "\U0001f4ac ", "file: alpha\nbeta", -1)
 		out := b.String()
 		rows := strings.Split(strings.TrimRight(out, "\n"), "\n")
 		require.Len(t, rows, 2)
@@ -1293,7 +1293,7 @@ func TestModel_RenderWrappedAnnotation_MultiLine(t *testing.T) {
 		body := first + "\n" + second
 		var b strings.Builder
 		cursor := m.renderer.DiffCursor(m.cfg.noColors)
-		m.renderWrappedAnnotation(&b, cursor, "\U0001f4ac ", body)
+		m.renderWrappedAnnotation(&b, cursor, "\U0001f4ac ", body, -1)
 		out := b.String()
 		rows := strings.Split(strings.TrimRight(out, "\n"), "\n")
 		assert.Greater(t, len(rows), 3, "both logical lines wrap beyond one row")
@@ -1798,8 +1798,8 @@ func TestModel_InvalidateRenderCaches(t *testing.T) {
 	m.layout.width = 120
 	m.layout.treeWidth = 20
 
-	m.annotationVisualRows("\U0001f4ac ", "one")
-	m.annotationVisualRows("\U0001f4ac ", "two")
+	m.annotationVisualRows("\U0001f4ac ", "one", m.annotWrapWidth(-1))
+	m.annotationVisualRows("\U0001f4ac ", "two", m.annotWrapWidth(-1))
 	require.Len(t, m.annot.rowCache, 2)
 
 	m.file.lines = []diff.DiffLine{{NewNum: 1, Content: "ctx", ChangeType: diff.ChangeContext}}
@@ -1814,7 +1814,7 @@ func TestModel_InvalidateRenderCaches(t *testing.T) {
 	assert.Zero(t, m.renderCache.lastLen, "size estimate belongs to content that is gone")
 
 	// cache must be usable after invalidation (not nil-mapped into a no-op)
-	m.annotationVisualRows("\U0001f4ac ", "after")
+	m.annotationVisualRows("\U0001f4ac ", "after", m.annotWrapWidth(-1))
 	assert.Len(t, m.annot.rowCache, 1)
 }
 
@@ -1829,8 +1829,8 @@ func TestModel_HandleFileLoaded_InvalidatesRenderCaches(t *testing.T) {
 	m.layout.treeWidth = 20
 
 	// populate the cache from the "current file" state
-	m.annotationVisualRows("\U0001f4ac ", "one")
-	m.annotationVisualRows("\U0001f4ac ", "two")
+	m.annotationVisualRows("\U0001f4ac ", "one", m.annotWrapWidth(-1))
+	m.annotationVisualRows("\U0001f4ac ", "two", m.annotWrapWidth(-1))
 	require.Len(t, m.annot.rowCache, 2)
 	m.renderCache.rebase(globalRenderKey{contentWidth: 120}, 1)
 	m.renderCache.put(0, blockFlags{}, "block from a.go")
@@ -1867,8 +1867,8 @@ func TestModel_ApplyTheme_InvalidatesRenderCaches(t *testing.T) {
 	m.layout.width = 120
 	m.layout.treeWidth = 20
 
-	m.annotationVisualRows("\U0001f4ac ", "one")
-	m.annotationVisualRows("\U0001f4ac ", "two")
+	m.annotationVisualRows("\U0001f4ac ", "one", m.annotWrapWidth(-1))
+	m.annotationVisualRows("\U0001f4ac ", "two", m.annotWrapWidth(-1))
 	require.Len(t, m.annot.rowCache, 2)
 	m.renderCache.rebase(globalRenderKey{contentWidth: 120}, 1)
 	m.renderCache.put(0, blockFlags{}, "block under the old theme")

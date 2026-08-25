@@ -690,3 +690,100 @@ func TestModel_SideBySideSearchOrderReordersAcrossTheRunSplit(t *testing.T) {
 	assert.Less(t, m.sideBySideRowOf(first), m.sideBySideRowOf(second),
 		"n moves down the rows even though the indices run the other way")
 }
+
+func TestModel_AnnotWrapWidth(t *testing.T) {
+	m := sideBySideModel(t)
+	leftW, rightW := m.sideBySideHalfWidths()
+	full := m.diffContentWidth() - 1
+
+	assert.Equal(t, leftW, m.annotWrapWidth(2), "removed line wraps in the left half")
+	assert.Equal(t, rightW, m.annotWrapWidth(4), "added line wraps in the right half")
+	assert.Equal(t, full, m.annotWrapWidth(0), "context line is both halves, so its block spans the pane")
+	assert.Equal(t, full, m.annotWrapWidth(-1), "file-level annotation spans the pane")
+
+	m.modes.sideBySide = false
+	assert.Equal(t, full, m.annotWrapWidth(4), "unified layout has no halves to confine to")
+}
+
+func TestModel_SideBySideAnnotationStaysInItsHalf(t *testing.T) {
+	// diff line indexes in sideBySideModel: 0 context, 2 removed and 4 added share a row.
+	const (
+		contextIdx = 0
+		removeIdx  = 2
+		addIdx     = 4
+	)
+
+	tests := []struct {
+		name      string
+		idx       int
+		line      int
+		changeTyp diff.ChangeType
+		wantHalf  sideBySideHalf
+		wantSplit bool
+	}{
+		{"left half keeps its block", removeIdx, 14, diff.ChangeRemove, sideBySideOld, true},
+		{"right half keeps its block", addIdx, 14, diff.ChangeAdd, sideBySideNew, true},
+		{"context line spans the pane", contextIdx, 12, diff.ChangeContext, sideBySideOld, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := sideBySideModel(t)
+			m.store.Add(annotation.Annotation{
+				File: "a.go", Line: tt.line, Type: string(tt.changeTyp), Comment: "note body",
+			})
+			m.invalidateRenderCaches()
+
+			rows := strings.Split(strings.TrimRight(ansi.Strip(m.renderDiff()), "\n"), "\n")
+			row := rowContaining(t, rows, "note body")
+			if !tt.wantSplit {
+				assert.NotContains(t, row, "│", "a pane-wide block has no separator to keep")
+				return
+			}
+			assertHalfConfined(t, row, "note body", tt.wantHalf)
+			assert.Equal(t, separatorColumn(t, rows[0]), separatorColumn(t, row),
+				"the block must not move the separator")
+		})
+	}
+
+	t.Run("input follows the cursor's half", func(t *testing.T) {
+		m := sideBySideModel(t)
+		m.layout.focus = paneDiff
+		m.nav.diffCursor = addIdx
+		m.startAnnotation()
+		m.annot.input.SetValue("typed text")
+
+		rows := strings.Split(strings.TrimRight(ansi.Strip(m.renderDiff()), "\n"), "\n")
+		assertHalfConfined(t, rowContaining(t, rows, "typed text"), "typed text", sideBySideNew)
+		_, rightW := m.sideBySideHalfWidths()
+		assert.LessOrEqual(t, m.annot.input.Width, rightW, "input must fit its half")
+	})
+}
+
+// rowContaining returns the single rendered row carrying body.
+func rowContaining(t *testing.T, rows []string, body string) string {
+	t.Helper()
+	for _, row := range rows {
+		if strings.Contains(row, body) {
+			return row
+		}
+	}
+	t.Fatalf("no rendered row carries %q", body)
+	return ""
+}
+
+// assertHalfConfined checks body sits on the requested side of the separator and
+// the other half carries nothing but pane background.
+func assertHalfConfined(t *testing.T, row, body string, side sideBySideHalf) {
+	t.Helper()
+	sep := strings.Index(row, "│")
+	require.GreaterOrEqual(t, sep, 0, "row has no separator: %q", row)
+	at := strings.Index(row, body)
+	if side == sideBySideOld {
+		assert.Less(t, at, sep, "body must sit left of the separator")
+		assert.Empty(t, strings.TrimSpace(strings.TrimPrefix(row[sep:], "│")), "right half must stay empty")
+		return
+	}
+	assert.Greater(t, at, sep, "body must sit right of the separator")
+	assert.Empty(t, strings.TrimSpace(row[:sep]), "left half must stay empty")
+}
