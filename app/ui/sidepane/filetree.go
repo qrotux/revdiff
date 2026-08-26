@@ -1,7 +1,6 @@
 package sidepane
 
 import (
-	"fmt"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -578,7 +577,7 @@ func (ft *FileTree) renderFileEntry(e treeEntry, idx, width int, rc renderCtx) s
 	counts := ""
 	if c, ok := rc.counts[e.path]; ok {
 		if isSelected {
-			counts = fmt.Sprintf(" +%s/-%s", style.FormatCount(c.Adds), style.FormatCount(c.Removes))
+			counts = style.FormatCounts(c.Adds, c.Removes)
 		} else {
 			counts = rc.rnd.FileCounts(c.Adds, c.Removes)
 		}

@@ -86,3 +86,11 @@ func TestTruncateLeftToWidth(t *testing.T) {
 		})
 	}
 }
+
+func TestFormatCounts(t *testing.T) {
+	assert.Equal(t, " +12/-3", FormatCounts(12, 3))
+	assert.Equal(t, " +12", FormatCounts(12, 0))
+	assert.Equal(t, " -3", FormatCounts(0, 3))
+	assert.Equal(t, " =", FormatCounts(0, 0))
+	assert.Equal(t, " +1.2k/-10k", FormatCounts(1234, 10000))
+}

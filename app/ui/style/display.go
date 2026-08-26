@@ -85,3 +85,19 @@ func TruncateLeftToWidth(s string, budget int) string {
 	}
 	return "…" + string(runes[cutIdx:])
 }
+
+// FormatCounts renders the plain file-tree counter suffix, omitting a zero
+// side: " +A/-R", " +A", " -R", or " =" when the file changed no lines
+// (a mode-only change).
+func FormatCounts(adds, removes int) string {
+	switch {
+	case adds > 0 && removes > 0:
+		return " +" + FormatCount(adds) + "/-" + FormatCount(removes)
+	case adds > 0:
+		return " +" + FormatCount(adds)
+	case removes > 0:
+		return " -" + FormatCount(removes)
+	default:
+		return " ="
+	}
+}

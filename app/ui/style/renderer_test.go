@@ -126,7 +126,10 @@ func TestRenderer_FileCounts(t *testing.T) {
 
 func TestRenderer_FileCounts_plain(t *testing.T) {
 	rnd := NewRenderer(PlainResolver())
-	assert.Equal(t, " +5/-0", rnd.FileCounts(5, 0))
+	assert.Equal(t, " +5/-2", rnd.FileCounts(5, 2))
+	assert.Equal(t, " +5", rnd.FileCounts(5, 0), "zero removes side is dropped")
+	assert.Equal(t, " -2", rnd.FileCounts(0, 2), "zero adds side is dropped")
+	assert.Equal(t, " =", rnd.FileCounts(0, 0), "no changed lines renders the mode-only marker")
 }
 
 func TestRenderer_FileStatusMark_plain(t *testing.T) {

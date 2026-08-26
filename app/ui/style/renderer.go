@@ -1,7 +1,6 @@
 package style
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/umputun/revdiff/app/diff"
@@ -126,15 +125,17 @@ func (r Renderer) FileAnnotationMark() string {
 	return string(annotFg) + " *" + string(ResetFg)
 }
 
-// FileCounts returns a colored " +N/-N" suffix for file tree entries,
+// FileCounts returns a colored counter suffix for file tree entries (" +N/-N",
+// or a single side when the other is zero, or " =" for a no-line change),
 // using raw ANSI sequences to avoid lipgloss full reset. AddFg colors the
-// added count, RemoveFg the removed count; the Normal foreground is restored
-// after (ResetFg fallback when Colors.Normal is empty).
+// added count, RemoveFg the removed count, Muted the "=" marker; the Normal
+// foreground is restored after (ResetFg fallback when Colors.Normal is empty).
 func (r Renderer) FileCounts(adds, removes int) string {
 	addFg := Color(ansiColor(r.res.colors.AddFg, 38))
 	removeFg := Color(ansiColor(r.res.colors.RemoveFg, 38))
-	if addFg == "" && removeFg == "" {
-		return fmt.Sprintf(" +%s/-%s", FormatCount(adds), FormatCount(removes))
+	mutedFg := Color(ansiColor(r.res.colors.Muted, 38))
+	if addFg == "" && removeFg == "" && mutedFg == "" {
+		return FormatCounts(adds, removes)
 	}
 	normalFg := Color(ansiColor(r.res.colors.Normal, 38))
 	if normalFg == "" {
@@ -142,12 +143,24 @@ func (r Renderer) FileCounts(adds, removes int) string {
 	}
 	var b strings.Builder
 	b.WriteString(" ")
-	b.WriteString(string(addFg))
-	b.WriteString("+" + FormatCount(adds))
-	b.WriteString(string(normalFg))
-	b.WriteString("/")
-	b.WriteString(string(removeFg))
-	b.WriteString("-" + FormatCount(removes))
+	switch {
+	case adds <= 0 && removes <= 0:
+		b.WriteString(string(mutedFg))
+		b.WriteString("=")
+	default:
+		if adds > 0 {
+			b.WriteString(string(addFg))
+			b.WriteString("+" + FormatCount(adds))
+		}
+		if adds > 0 && removes > 0 {
+			b.WriteString(string(normalFg))
+			b.WriteString("/")
+		}
+		if removes > 0 {
+			b.WriteString(string(removeFg))
+			b.WriteString("-" + FormatCount(removes))
+		}
+	}
 	b.WriteString(string(normalFg))
 	return b.String()
 }
